@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0b0d">
+<title>长图拼接</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root{
+    --bg:#0b0b0d; --card:#16161a; --card2:#1f1f25; --text:#f2f2f5;
+    --sub:#8e8e98; --accent:#0a84ff; --border:#2a2a31; --ok:#30d158; --warn:#ff9f0a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0 auto; background:var(--bg); color:var(--text); max-width:520px;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+    padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px);
+  }
+  h1{font-size:22px;font-weight:700;margin:0 0 3px}
+  .subtitle{color:var(--sub);font-size:12.5px;margin:0 0 16px}
+
+  .card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card-title{font-size:13px;font-weight:600;color:var(--sub);margin:0 0 10px;
+    text-transform:uppercase;letter-spacing:.4px}
+
+  /* 步骤 1：添加 */
+  .add-btn{display:block;width:100%;padding:15px;background:var(--accent);color:#fff;
+    border:0;border-radius:12px;font-size:15.5px;font-weight:600;cursor:pointer}
+  .add-btn:active{opacity:.85}
+
+  /* 步骤 2：顺序 */
+  #list{display:flex;flex-direction:column;gap:7px}
+  .item{display:flex;align-items:center;gap:10px;border:1px solid var(--border);
+    border-radius:11px;padding:7px;background:var(--card2)}
+  .thumb{width:42px;height:42px;border-radius:7px;object-fit:cover;background:#000;flex:none}
+  .info{flex:1;min-width:0}
+  .name{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dim{font-size:11px;color:var(--sub);margin-top:1px}
+  .ctrl{display:flex;gap:5px;flex:none}
+  .ctrl button{width:31px;height:29px;border:1px solid var(--border);background:var(--card);
+    border-radius:7px;color:var(--accent);font-size:14px;cursor:pointer}
+  .ctrl button:disabled{color:#3a3a42}
+  .ctrl .del{color:#ff453a}
+
+  /* 步骤 3：检测 */
+  .btn-row{display:flex;gap:9px}
+  .btn{flex:1;padding:12px;border-radius:10px;font-size:14px;font-weight:600;
+    cursor:pointer;border:0;background:var(--card2);color:var(--text)}
+  .btn:active{opacity:.8}
+  .btn.accent{background:var(--accent);color:#fff}
+  .pair{display:flex;align-items:center;gap:9px;padding:8px 10px;background:var(--card2);
+    border-radius:9px;margin-top:6px;font-size:12.5px}
+  .pair .pl{color:var(--sub);width:56px;flex:none;font-variant-numeric:tabular-nums}
+  .pair .pv{flex:1;color:var(--ok);font-weight:600;font-variant-numeric:tabular-nums}
+  .pair.warn{background:#2a1f12}
+  .pair.warn .pv{color:var(--warn)}
+  .adj{width:29px;height:26px;border:1px solid var(--border);background:var(--card);
+    border-radius:6px;color:var(--accent);font-size:15px;line-height:1;cursor:pointer;flex:none}
+  .orderTip{font-size:11.5px;color:var(--ok);margin-bottom:7px}
+
+  /* 步骤 4：输出限制 */
+  .opt{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:9px 0;border-bottom:1px solid var(--border)}
+  .opt:last-child{border-bottom:0;padding-bottom:0}
+  .opt:first-child{padding-top:0}
+  .opt-label{font-size:13.5px;font-weight:500}
+  .opt-sub{font-size:11px;color:var(--sub);margin-top:2px;line-height:1.4}
+  select,.num{background:var(--card2);color:var(--text);border:1px solid var(--border);
+    border-radius:8px;padding:7px 9px;font-size:13px;outline:none;font-family:inherit}
+  select:focus,.num:focus{border-color:var(--accent)}
+  .num{width:78px;text-align:center}
+
+  /* 步骤 5：生成 */
+  .gen-btn{display:block;width:100%;padding:15px;background:var(--accent);color:#fff;
+    border:0;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+  .gen-btn:disabled{opacity:.4}
+  .progress{display:none;margin-top:11px}
+  .pbar{height:4px;background:var(--card2);border-radius:2px;overflow:hidden}
+  .pbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+  .ptxt{font-size:11.5px;color:var(--sub);margin-top:6px}
+
+  /* 步骤 6：结果 */
+  /* 结果缩略预览：限高，点击看大图 */
+  .result-thumb{position:relative;max-height:320px;overflow:hidden;border-radius:10px;
+    border:1px solid var(--border);background:#000;cursor:pointer;
+    display:flex;align-items:center;justify-content:center}
+  .result-thumb img{width:100%;max-height:320px;object-fit:contain;object-position:top;
+    display:block}
+  .thumb-hint{position:absolute;bottom:8px;right:8px;font-size:11px;color:#fff;
+    background:rgba(0,0,0,.62);padding:4px 9px;border-radius:20px;
+    backdrop-filter:blur(8px);pointer-events:none}
+
+  /* 全屏查看器 */
+  .viewer{position:fixed;inset:0;z-index:99;background:#000;
+    display:flex;flex-direction:column;
+    padding:calc(env(safe-area-inset-top)) 0 calc(env(safe-area-inset-bottom))}
+  .viewer-bar{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 16px;flex:none;background:rgba(20,20,22,.9);backdrop-filter:blur(14px)}
+  .viewer-bar span{font-size:12px;color:var(--sub)}
+  .viewer-close{background:var(--accent);color:#fff;border:0;border-radius:8px;
+    padding:7px 15px;font-size:14px;font-weight:600;cursor:pointer}
+  .viewer-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;
+    display:flex;justify-content:center;align-items:flex-start;padding:0}
+  .viewer-body img{width:100%;height:auto;display:block}
+
+  .meta{font-size:11.5px;color:var(--sub);margin:8px 2px}
+  .hint{font-size:11.5px;color:var(--sub);line-height:1.6;margin:8px 2px 0}
+  .save-btn{display:block;width:100%;margin-top:10px;padding:14px;background:#f2f2f5;
+    color:#0b0b0d;text-align:center;text-decoration:none;border-radius:12px;
+    font-weight:700;font-size:15px}
+  .tip{font-size:11.5px;color:var(--sub);padding:11px 13px;background:var(--card);
+    border-radius:11px;line-height:1.7;margin-top:4px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<h1>长图拼接</h1>
+<p class="subtitle">逐对检测衔接 · 纯本地处理</p>
+
+<!-- ① 添加截图 -->
+<div class="card">
+  <button class="add-btn" id="pickBtn">＋ 添加截图</button>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+</div>
+
+<!-- ② 调整顺序 -->
+<div class="card" id="orderCard" hidden>
+  <div class="card-title">顺序</div>
+  <div id="list"></div>
+</div>
+
+<!-- ③ 检测 + 重排 -->
+<div class="card" id="detectCard" hidden>
+  <div class="card-title">衔接检测</div>
+  <div class="btn-row">
+    <button class="btn accent" id="autoBtn">检测</button>
+    <button class="btn" id="orderBtn">重排</button>
+  </div>
+  <div id="pairList"></div>
+</div>
+
+<!-- ④ 输出限制 -->
+<div class="card" id="limitCard" hidden>
+  <div class="card-title">输出</div>
+  <div class="opt">
+    <div>
+      <div class="opt-label">宽度</div>
+      <div class="opt-sub">越小越省内存</div>
+    </div>
+    <select id="widthSel">
+      <option value="1080">1080（推荐）</option>
+      <option value="1206">1206（原图）</option>
+      <option value="1440">1440</option>
+      <option value="720">720（省流）</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label">清晰度</div>
+      <div class="opt-sub">JPEG 质量</div>
+    </div>
+    <select id="qualitySel">
+      <option value="0.92">高（0.92）</option>
+      <option value="0.85">中（0.85）</option>
+      <option value="0.75">低（0.75）</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label">大小上限</div>
+      <div class="opt-sub">超出自动降质/缩宽</div>
+    </div>
+    <select id="sizeSel">
+      <option value="0">不限</option>
+      <option value="8">8 MB</option>
+      <option value="5">5 MB</option>
+      <option value="3">3 MB</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label">间距</div>
+      <div class="opt-sub">两图间隙（px）</div>
+    </div>
+    <input type="number" id="gapInput" value="0" min="0" max="100" class="num">
+  </div>
+</div>
+
+<!-- ⑤ 生成 -->
+<div class="card" id="genCard" hidden>
+  <button class="gen-btn" id="genBtn">生成长图</button>
+  <div class="progress" id="progress">
+    <div class="pbar"><i id="bar"></i></div>
+    <div class="ptxt" id="progressTxt">处理中…</div>
+  </div>
+</div>
+
+<!-- ⑥ 结果查看 + 保存 -->
+<div class="card" id="resultCard" hidden>
+  <div class="card-title">结果</div>
+  <div class="result-thumb" id="resultThumb" role="button" tabindex="0">
+    <img id="resultImg" alt="拼接结果">
+    <span class="thumb-hint">点击查看大图</span>
+  </div>
+  <div class="meta" id="resultMeta"></div>
+  <p class="hint">iPhone 上：长按大图 → 存储到照片。</p>
+  <a class="save-btn" id="downloadBtn">保存图片</a>
+</div>
+
+<!-- 全屏查看 -->
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-bar">
+    <span id="viewerInfo"></span>
+    <button class="viewer-close" id="viewerClose">完成</button>
+  </div>
+  <div class="viewer-body" id="viewerBody">
+    <img id="viewerImg" alt="长图预览">
+  </div>
+</div>
+
+<div class="tip">
+  <b>用法：</b>添加截图 → 自动按时间排序 → 点「检测」找衔接 → 生成。<br>
+  检测结果为 <b>0px</b> 说明两张图可能不相邻，点「重排」或手动调顺序。
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
