@@ -1,18 +1,18 @@
 /**
- * 长图拼接 v10
+ * 长图拼接 v11.1
  *
- * 核心算法（均经三张 1206×2622 真图视觉验证）：
+ * 核心算法已抽到 core.js（无 DOM 依赖，node 可测），规格见 ALGORITHM.md。
  *
- * 1) 衔接检测：在下图上取多段模板，各自在上图滑动搜索，
- *    只采纳高匹配度（diff < GOOD_DIFF）的投票，取中位数作为重叠量。
- *    正确相邻必有投票；反向/不相邻返回 0 → 用于判定顺序错误。
- *    实测：图1→图2 = 1055px，图2→图3 = 1670px。
+ * 1) 衔接检测：锚点小块匹配（A 底部往上取小块 → B 内容区滑窗搜索 →
+ *    失败逐轮 ×0.7 缩小重试）→ 同步扩张求最大高相似区 → 分块灰度+梯度评分
+ *    → top-8 候选 + 轨迹先验 + score/consensus/lead 联合门槛。
+ *    低置信度保留候选并标黄，由用户手动决定，不硬给 0。
  *
- * 2) 固定 UI 裁剪：手机截图底部常有输入框 / dock / tab bar 遮挡内容。
- *    记 S=图高, O=重叠, B=底栏高度，则拼接应为：
- *        A[0 : S-B] + B[O-B : S-B]
- *    这样被遮挡的内容由下一张完整补上，且底栏不会固化进长图
- *    （O-B 通常大于导航栏高度，下图的状态栏会被自动跳过）。
+ * 2) 布局方向：下盖上（重叠区保留 B，默认；可避开上图底部浮动按钮）/ 上盖下（保留 A），
+ *    精确坐标见 ALGORITHM.md §4.6；底栏裁剪沿用 detectOcclusion。
+ *
+ * 3) 手动覆盖：每条接缝可拖动重叠比例滑块、切换方向，
+ *    局部预览框实时合成接缝效果。
  */
 
 const $ = id => document.getElementById(id);
@@ -26,6 +26,8 @@ const els = {
   gap: $('gapInput'),
   genCard: $('genCard'), gen: $('genBtn'),
   progress: $('progress'), bar: $('bar'), ptxt: $('progressTxt'),
+  seamPreviewWrap: $('seamPreviewWrap'), seamPreviewTitle: $('seamPreviewTitle'),
+  seamPreviewCanvas: $('seamPreviewCanvas'),
   resultCard: $('resultCard'), resultImg: $('resultImg'),
   resultMeta: $('resultMeta'), download: $('downloadBtn'),
   resultThumb: $('resultThumb'), viewer: $('viewer'), viewerImg: $('viewerImg'),
@@ -34,9 +36,6 @@ const els = {
 };
 
 const PREVIEW_W = 720;
-const TPL_W = 120;
-const TPL_H = 200;
-const GOOD_DIFF = 12;
 const MAX_UI_BAND = 0.30;
 const IOS_MAX_EDGE = 4096;
 const IOS_MAX_PIXELS = 12 * 1024 * 1024;
@@ -79,14 +78,18 @@ els.file.onchange = async e => {
       const c = document.createElement('canvas');
       c.width = tw; c.height = th;
       c.getContext('2d', { alpha: false }).drawImage(bmp, 0, 0, tw, th);
-      // 检测用灰度画布
+      // 检测用灰度画布：全宽（core 算法需要横向分块），转成 Uint8Array 灰度
       const g = document.createElement('canvas');
-      g.width = TPL_W; g.height = th;
-      g.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, 0, TPL_W, th);
+      g.width = PREVIEW_W; g.height = th;
+      const gctx = g.getContext('2d', { willReadFrequently: true });
+      gctx.drawImage(c, 0, 0, PREVIEW_W, th);
+      const gray = Core.toGray(gctx.getImageData(0, 0, PREVIEW_W, th).data, PREVIEW_W, th);
       bmp.close();
       items.push({
-        id: ++seq, file: f, url, w: iw, h: ih, thumb: c, gray: g,
-        offs: { overlap: 0, cutBottom: 0 }, valid: true, score: null,
+        id: ++seq, file: f, url, w: iw, h: ih, thumb: c, grayCanvas: g,
+        gray: { width: PREVIEW_W, height: th, data: gray },
+        offs: { overlap: 0, cutBottom: 0, cutTop: null, dir: 'over', seamShift: 0 },
+        valid: true, score: null, lowConfidence: false, authored: false,
       });
     } catch (err) {
       console.warn('decode failed', f.name, err);
@@ -162,38 +165,14 @@ function grayData(g) {
     .getImageData(0, 0, g.width, g.height).data;
 }
 
-/** 多模板投票检测重叠（缩略图行数） */
-function detectOverlap(a, b) {
-  const rowLen = TPL_W * 4;
-  const A = grayData(a.gray), B = grayData(b.gray);
-  const H = a.gray.height, BH = b.gray.height;
-  const votes = [];
-  let bestMin = Infinity;
-
-  const startY = Math.round(BH * 0.12);
-  const stepY = Math.max(40, Math.round(BH * 0.08));
-  for (let tplY = startY; tplY + TPL_H < BH; tplY += stepY) {
-    let bestD = Infinity, bestY = -1;
-    for (let y = 0; y + TPL_H <= H; y += 2) {
-      let sum = 0, cnt = 0;
-      for (let r = 0; r < TPL_H; r += 3) {
-        const bi = (tplY + r) * rowLen, ai = (y + r) * rowLen;
-        let d = 0;
-        for (let p = 0; p < rowLen; p += 4)
-          d += Math.abs(A[ai + p] - B[bi + p]);
-        sum += d / TPL_W; cnt++;
-      }
-      const d = sum / cnt;
-      if (d < bestD) { bestD = d; bestY = y; }
-    }
-    if (bestY < 0) continue;
-    bestMin = Math.min(bestMin, bestD);
-    const ov = H - (bestY - tplY);
-    if (bestD < GOOD_DIFF && ov > 0 && ov < H) votes.push(ov);
-  }
-  if (!votes.length) return { ov: 0, bestDiff: bestMin };
-  votes.sort((x, y) => x - y);
-  return { ov: votes[(votes.length / 2) | 0], bestDiff: bestMin };
+/** 多模板投票检测重叠（缩略图行数）—— 已由 core.js 锚点算法替代 */
+function detectOverlap(a, b, recent) {
+  const r = Core.detectOverlap(a.gray, b.gray, {}, { recent: recent || [] });
+  return {
+    ov: r.ok ? r.overlap : 0,
+    bestDiff: r.ok ? r.score : (r.score || Infinity),
+    detail: r,
+  };
 }
 
 /**
@@ -208,9 +187,9 @@ function detectOverlap(a, b) {
 const UI_MIN_RATIO = 0.13;   // iPhone 输入框/底栏常见高度，经验下限
 
 function detectOcclusion(a, b, ov) {
-  const rowLen = TPL_W * 4;
-  const A = grayData(a.gray), B = grayData(b.gray);
-  const H = a.gray.height, BH = b.gray.height;
+  const rowLen = PREVIEW_W * 4;
+  const A = grayData(a.grayCanvas), B = grayData(b.grayCanvas);
+  const H = a.grayCanvas.height, BH = b.grayCanvas.height;
   const maxBand = Math.round(H * MAX_UI_BAND);
   const dispTol = ov * 0.35;
   let top = H;
@@ -224,7 +203,7 @@ function detectOcclusion(a, b, ov) {
       let d = 0;
       for (let p = 0; p < rowLen; p += 4)
         d += Math.abs(A[y * rowLen + p] - B[by * rowLen + p]);
-      d /= TPL_W;
+      d /= PREVIEW_W;
       if (d < bestD) { bestD = d; bestBy = by; }
     }
     if (bestBy < 0) break;
@@ -238,17 +217,34 @@ function detectOcclusion(a, b, ov) {
 }
 
 async function detectAll() {
-  items.forEach(it => { if (!it.offs) it.offs = { overlap: 0, cutBottom: 0 }; });
+  items.forEach(it => {
+    if (!it.offs) it.offs = { overlap: 0, cutBottom: 0, cutTop: null, dir: 'over', seamShift: 0 };
+    if (it.offs.dir === undefined) it.offs.dir = 'over';
+  });
   items[0].offs.overlap = 0;
   if (items[0].valid === undefined) items[0].valid = true;
 
+  const recent = [];
   for (let i = 1; i < items.length; i++) {
     const prev = items[i - 1], cur = items[i];
-    const r = detectOverlap(prev, cur);
-    cur.offs.overlap = r.ov;
-    cur.score = r.bestDiff;
-    cur.valid = r.ov > 0;
-    prev.offs.cutBottom = r.ov > 0 ? detectOcclusion(prev, cur, r.ov) : 0;
+    // 用户已手动覆盖的接缝保留，不重新检测
+    if (!cur.authored) {
+      const r = detectOverlap(prev, cur, recent);
+      cur.offs.overlap = r.ov;
+      cur.score = r.bestDiff;
+      cur.valid = r.ov > 0;
+      cur.detail = r.detail;
+      cur.lowConfidence = !!(r.detail && r.detail.lowConfidence);
+    } else {
+      cur.valid = cur.offs.overlap > 0;
+    }
+    // 轨迹先验：最近 5 条已确认接缝
+    if (cur.valid && cur.offs.overlap > 0 && !cur.lowConfidence) {
+      recent.push(cur.offs.overlap);
+      if (recent.length > 5) recent.shift();
+    }
+    prev.offs.cutBottom = cur.offs.overlap > 0
+      ? detectOcclusion(prev, cur, cur.offs.overlap) : 0;
     await new Promise(res => setTimeout(res, 0));
   }
   // 最后一张的底栏高度参考前面几张的中位数
@@ -260,6 +256,9 @@ async function detectAll() {
 }
 
 /* ================= 检测结果 UI ================= */
+const SEAM_PREVIEW_H = 200; // 接缝上下各 200 行（缩略图尺度）
+let selectedSeam = 1;       // 当前选中的接缝（items 下标）
+
 function renderPairs(reordered) {
   els.pairList.innerHTML = '';
   if (reordered) {
@@ -268,29 +267,64 @@ function renderPairs(reordered) {
     tip.textContent = '✓ 已按截图时间自动排序';
     els.pairList.appendChild(tip);
   }
+  if (selectedSeam >= items.length) selectedSeam = Math.max(1, items.length - 1);
+
   for (let i = 1; i < items.length; i++) {
     const it = items[i];
     const th = it.thumb.height;
-    const pct = (it.offs.overlap / th * 100).toFixed(1);
+    const o = it.offs;
+    const pct = (o.overlap / th * 100).toFixed(1);
+    const seam = document.createElement('div');
+    seam.className = 'seam' + (selectedSeam === i ? ' selected' : '');
+    seam.dataset.index = String(i);
+
+    const head = document.createElement('div');
+    head.className = 'seam-head';
+    const title = document.createElement('div');
+    title.className = 'seam-title';
+    const badge = (it.lowConfidence || !it.valid)
+      ? '<span class="badge">待确认</span>'
+      : '<span class="badge ok">已检测</span>';
+    title.innerHTML = `${i} → ${i + 1}${badge}`;
+    const dirWrap = document.createElement('div');
+    dirWrap.className = 'btn-row';
+    dirWrap.style.flex = 'none';
+    const bUnder = document.createElement('button');
+    bUnder.className = 'dir-btn' + (o.dir !== 'over' ? ' on' : '');
+    bUnder.textContent = '上盖下';
+    const bOver = document.createElement('button');
+    bOver.className = 'dir-btn' + (o.dir === 'over' ? ' on' : '');
+    bOver.textContent = '下盖上';
+    bUnder.onclick = e => { e.stopPropagation(); selectSeam(i); setDir(it, 'under'); };
+    bOver.onclick = e => { e.stopPropagation(); selectSeam(i); setDir(it, 'over'); };
+    dirWrap.append(bUnder, bOver);
+    head.append(title, dirWrap);
+
     const row = document.createElement('div');
-    row.className = 'pair' + (it.valid ? '' : ' warn');
-    const warn = it.valid ? '' : ' ⚠ 无重叠';
-    row.innerHTML = `<span class="pl">${i} → ${i + 1}</span>
-      <span class="pv">${it.offs.overlap}px · ${pct}%${warn}</span>`;
-    const minus = document.createElement('button');
-    minus.textContent = '−'; minus.className = 'adj';
-    minus.onclick = () => {
-      it.offs.overlap = Math.max(0, it.offs.overlap - 8);
-      renderPairs(false);
+    row.className = 'seam-row';
+    const label = document.createElement('label');
+    label.textContent = '重叠';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = String(th - 1);
+    slider.step = '1';
+    slider.value = String(o.overlap);
+    const val = document.createElement('span');
+    val.className = 'seam-val';
+    val.textContent = `${o.overlap}px · ${pct}%`;
+    slider.oninput = () => {
+      o.overlap = parseInt(slider.value, 10) || 0;
+      it.authored = true;
+      it.valid = o.overlap > 0;
+      val.textContent = `${o.overlap}px · ${(o.overlap / th * 100).toFixed(1)}%`;
+      selectSeam(i);
     };
-    const plus = document.createElement('button');
-    plus.textContent = '+'; plus.className = 'adj';
-    plus.onclick = () => {
-      it.offs.overlap = Math.min(th - 1, it.offs.overlap + 8);
-      renderPairs(false);
-    };
-    row.append(minus, plus);
-    els.pairList.appendChild(row);
+    row.append(label, slider, val);
+
+    seam.append(head, row);
+    seam.onclick = () => selectSeam(i);
+    els.pairList.appendChild(seam);
   }
   // 底栏高度（统一可调）
   const ref = items.find(it => it.offs.cutBottom > 0);
@@ -309,6 +343,86 @@ function renderPairs(reordered) {
     ui.append(m, p);
     els.pairList.appendChild(ui);
   }
+  updateSeamPreview();
+}
+
+/** 选中某条接缝：只更新共享预览，不重绘整表 */
+function selectSeam(i) {
+  if (i < 1 || i >= items.length) return;
+  selectedSeam = i;
+  els.pairList.querySelectorAll('.seam').forEach(el => {
+    el.classList.toggle('selected', Number(el.dataset.index) === i);
+  });
+  updateSeamPreview();
+}
+
+function setDir(it, dir) {
+  it.offs.dir = dir;
+  // 更新方向按钮状态
+  const seam = els.pairList.querySelector(`.seam[data-index="${items.indexOf(it)}"]`);
+  if (seam) {
+    const bs = seam.querySelectorAll('.dir-btn');
+    if (bs.length >= 2) {
+      bs[0].classList.toggle('on', dir !== 'over');
+      bs[1].classList.toggle('on', dir === 'over');
+    }
+  }
+  updateSeamPreview();
+}
+
+function updateSeamPreview() {
+  if (items.length < 2 || selectedSeam < 1 || selectedSeam >= items.length) {
+    els.seamPreviewWrap.hidden = true;
+    return;
+  }
+  els.seamPreviewWrap.hidden = false;
+  const a = items[selectedSeam - 1], b = items[selectedSeam];
+  els.seamPreviewTitle.textContent = `接缝 ${selectedSeam} → ${selectedSeam + 1}　·　${b.offs.dir === 'over' ? '下盖上（重叠区用下图）' : '上盖下（重叠区用上图）'}`;
+  drawSeamPreview(els.seamPreviewCanvas, a, b);
+}
+
+/**
+ * 共享接缝预览：显示最终输出中接缝上下各 200px，
+ * 上半蓝色边框、下半绿色边框、中间橙色高亮拼接线。
+ */
+function drawSeamPreview(canvas, a, b) {
+  const W = PREVIEW_W;
+  const o = b.offs;
+  const ov = o.overlap;
+  const th = a.thumb.height;
+  const Btop = Math.round(Core.DEFAULTS.contentTopRatio * th);
+  const Bbot = Math.max(1, Math.round((a.offs.cutBottom || 0)));
+  const d = th - ov;
+  let aFrom, aTo, bFrom, bTo;
+  if (o.dir === 'over') {
+    // 下盖上：A 到 d+Btop，B 从 Btop 开始
+    aTo = Math.min(th, d + Btop);
+    aFrom = Math.max(0, aTo - SEAM_PREVIEW_H);
+    bFrom = Math.max(0, Btop);
+    bTo = Math.min(b.thumb.height, bFrom + SEAM_PREVIEW_H);
+  } else {
+    // 上盖下：A 到 th-Bbot，B 从 ov-Bbot 开始
+    aTo = Math.min(th, th - Bbot);
+    aFrom = Math.max(0, aTo - SEAM_PREVIEW_H);
+    bFrom = Math.max(0, ov - Bbot);
+    bTo = Math.min(b.thumb.height, bFrom + SEAM_PREVIEW_H);
+  }
+  const aH = Math.max(1, aTo - aFrom), bH = Math.max(1, bTo - bFrom);
+  canvas.width = W;
+  canvas.height = aH + bH;
+  const cx = canvas.getContext('2d', { alpha: false });
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, canvas.height);
+  cx.drawImage(a.thumb, 0, aFrom, a.thumb.width, aH, 0, 0, W, aH);
+  cx.drawImage(b.thumb, 0, bFrom, b.thumb.width, bH, 0, aH, W, bH);
+  // 上半蓝框 / 下半绿框 / 拼接线橙色高亮
+  cx.lineWidth = 3;
+  cx.strokeStyle = '#0a84ff';
+  cx.strokeRect(1.5, 1.5, W - 3, aH - 3);
+  cx.strokeStyle = '#30d158';
+  cx.strokeRect(1.5, aH + 1.5, W - 3, bH - 3);
+  cx.strokeStyle = '#ff9f0a';
+  cx.lineWidth = 4;
+  cx.beginPath(); cx.moveTo(0, aH); cx.lineTo(W, aH); cx.stroke();
 }
 
 function setUi(v) {
@@ -334,38 +448,22 @@ els.orderBtn.onclick = () => {
 };
 
 /* ================= 布局 =================
- * A[0 : S-B] + B[O-B : S-B]
+ * 交给 core.js：支持上盖下 / 下盖上，精确坐标见 ALGORITHM.md §4.6
  */
 function layout(W, gapPx, dims, offsets) {
-  const heights = dims.map(d => Math.max(1, Math.round(d.h * W / d.w)));
-  const rows = [];
-  let y = 0;
-  for (let i = 0; i < heights.length; i++) {
-    const o = offsets[i] || {};
-    const s = heights[i] / dims[i].th;
-    const h = heights[i];
-    const O = (o.overlap || 0) * s;
-    const B = (o.cutBottom || 0) * s;
-
-    let cropTop, cropBottom;
-    if (i === 0) {
-      cropTop = 0;
-      cropBottom = B;
-    } else {
-      cropTop = Math.max(0, O - B);   // 跳过重叠 + 自动越过状态栏
-      cropBottom = B;
-    }
-    // 最后一张保留自身底部（后面没有内容覆盖它）
-    if (i === heights.length - 1) cropBottom = 0;
-
-    const ct = Math.min(Math.max(0, Math.round(cropTop)), h - 2);
-    const cb = Math.min(Math.max(0, Math.round(cropBottom)), h - ct - 1);
-    const drawH = Math.max(1, h - ct - cb);
-    rows.push({ y, drawH, cropTop: ct, cropBottom: cb, srcRatio: dims[i].h / heights[i] });
-    y += drawH;
-    if (i < heights.length - 1) y += gapPx;
-  }
-  return { W, H: Math.max(1, y), rows };
+  const scaled = dims.map(d => Object.assign({}, d, {
+    h: Math.max(2, Math.round(d.h * W / d.w)),
+    th: d.th || Math.max(2, Math.round(d.h * PREVIEW_W / d.w)),
+  }));
+  const L = Core.layout(scaled, offsets, gapPx, {});
+  const rows = L.rows.map((r, i) => ({
+    y: r.y, drawH: r.drawH,
+    cropTop: r.srcY,
+    cropBottom: Math.max(0, scaled[i].h - r.srcY - r.srcH),
+    // srcY 是缩放后坐标系，需还原为原图像素行：原图高 / 缩放后高
+    srcRatio: dims[i].h / scaled[i].h,
+  }));
+  return { W, H: Math.max(1, L.height), rows };
 }
 
 /* ================= 生成 ================= */
