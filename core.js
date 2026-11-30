@@ -44,7 +44,11 @@
     trajStable: 8,
     trajRadius: 48,
     maxCandidates: 8,
-    candidateGapRatio: 0.02  // 候选去重：重叠量相差 < 2% 图高视为同一候选
+    candidateGapRatio: 0.02, // 候选去重：重叠量相差 < 2% 图高视为同一候选
+    scanMinOverlapRatio: 0.03,// 全区间扫描：最小重叠占图高比例
+    scanMaxOverlapRatio: 0.90,// 最大重叠占图高比例
+    scanStep: 4,              // 粗搜步长
+    scanRefineRadius: 6       // 精搜半径
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -220,6 +224,55 @@
   }
 
   /**
+   * 全区间重叠扫描：遍历 ov，直接比较「A 底部 ov 行」与「B 顶部 ov 行」。
+   * 这是重叠的定义式判据，比锚点小块更可靠（锚点容易落在重复/低纹理区产生假阳性）。
+   * 返回按分数升序的若干候选 { overlap, score }。
+   */
+  function scanOverlap(a, b, W, H, o, top, bottom) {
+    var minOv = Math.max(8, Math.round(H * o.scanMinOverlapRatio));
+    var maxOv = Math.min(H - 8, Math.round(H * o.scanMaxOverlapRatio));
+    var coarse = [];
+    var step = o.scanStep;
+    // 比较「A 底部 ov 行」与「B 顶部 ov 行」，只取内容区 [top, bottom)
+    // 跳过状态栏/导航栏等固定 chrome，避免小 ov 假峰。
+    for (var ov = minOv; ov <= maxOv; ov += step) {
+      var aTop = H - ov;
+      var lo = top, hi = Math.min(ov, bottom);
+      if (hi - lo < 12) continue;
+      var d = regionDiff(a, b, W, 0, aTop + lo, 0, lo, W, hi - lo, o);
+      coarse.push({ ov: ov, score: d });
+    }
+    coarse.sort(function (x, y) { return x.score - y.score; });
+
+    var basins = [];
+    for (var i = 0; i < coarse.length && basins.length < o.maxCandidates; i++) {
+      var c = coarse[i];
+      var dup = false;
+      for (var j = 0; j < basins.length; j++) {
+        if (Math.abs(basins[j].ov - c.ov) <= step * 2) { dup = true; break; }
+      }
+      if (!dup) basins.push(c);
+    }
+    var refined = [];
+    for (var k = 0; k < basins.length; k++) {
+      var center = basins[k].ov;
+      var best = { ov: center, score: basins[k].score };
+      for (var dd = -o.scanRefineRadius; dd <= o.scanRefineRadius; dd++) {
+        var ov2 = center + dd;
+        if (ov2 < minOv || ov2 > maxOv) continue;
+        var aTop2 = H - ov2;
+        var lo2 = top, hi2 = Math.min(ov2, bottom);
+        if (hi2 - lo2 < 12) continue;
+        var d2 = regionDiff(a, b, W, 0, aTop2 + lo2, 0, lo2, W, hi2 - lo2, o);
+        if (d2 < best.score) best = { ov: ov2, score: d2 };
+      }
+      refined.push(best);
+    }
+    refined.sort(function (x, y) { return x.score - y.score; });
+    return refined;
+  }
+
+  /**
    * 主检测函数。
    * a/b: { width, height, gray: Uint8Array(width*height) }
    * state: { recent: number[] }（可选，最近已确认的 overlap）
@@ -235,61 +288,71 @@
     }
     var top = Math.round(o.contentTopRatio * H);
     var bottom = Math.round(o.contentBottomRatio * H);
-    var anchor = findAnchor(a.data, b.data, W, H, o, top, bottom);
-    if (!anchor.ok) return failure('no_match', { score: anchor.diff, rounds: anchor.round });
 
-    // 向下滚动：A 行 a0 的内容在 B 中位于 a0 - d，故 d = a0 - by
-    var d = anchor.a0 - anchor.by;
-    var rawOverlap = H - d;
-    if (d <= 0 || rawOverlap <= 0 || rawOverlap >= H) {
-      return failure('bad_geometry', { d: d, rawOverlap: rawOverlap, a0: anchor.a0, by: anchor.by });
+    // 主判据：全区间重叠扫描（A 底部 ov 行 vs B 顶部 ov 行）
+    var scan = scanOverlap(a.data, b.data, W, H, o, top, bottom);
+    if (!scan.length || scan[0].score > o.acceptDiff * 2) {
+      return failure('no_match', { score: scan.length ? scan[0].score : Infinity });
     }
 
-    // 扩张求最大高相似区（只提高置信度，不改变 d）
-    var maxUp = Math.max(0, anchor.a0 - top);
-    var maxByH = Math.max(0, Math.round(o.maxOverlapRatio * H) - rawOverlap);
-    var expand = expandRegion(a.data, b.data, W, anchor.a0, anchor.by, anchor.h,
-      Math.min(maxUp, maxByH), o);
-
-    // 候选：锚点搜索命中 + 轨迹先验
-    var inset = Math.min(top, Math.floor(rawOverlap * 0.3));
+    // 用 scoreRegion 精算各候选（分块灰度+梯度，给出 consensus）
+    var inset = Math.min(top, Math.max(2, Math.floor(H * 0.02)));
     var seen = [];
     var candidates = [];
-    function addCandidate(ov, prior) {
+    function addCandidate(ov, prior, coarseScore) {
       if (ov <= 0 || ov >= H) return;
       var gap = o.candidateGapRatio * H;
       for (var i = 0; i < seen.length; i++) if (Math.abs(seen[i] - ov) < gap) return;
       seen.push(ov);
-      // A 行 y 对应 B 行 y - d（向下滚动）。重叠区 A 顶部 = H - ov，B 顶部 = 0。
-      // 上下各留 inset 行避开 chrome/边界，对齐采样。
       var aTop = Math.max(0, H - ov + inset);
       var bTop = inset;
       var hh = Math.max(2, Math.min(ov - 2 * inset, H - aTop));
       var s = scoreRegion(a.data, b.data, W, aTop, bTop, hh, o);
+      // 分数完全由全区间扫描决定（扫描是重叠的定义式判据）；
+      // scoreRegion 只提供 consensus 作为置信度参考，不参与排序。
+      s.score = coarseScore != null ? coarseScore : s.score;
       candidates.push({ overlap: ov, score: s.score, consensus: s.consensus, prior: !!prior });
     }
-    addCandidate(rawOverlap, false);
-    var hits = anchor.hits || [];
-    for (var i = 0; i < hits.length && candidates.length < o.maxCandidates; i++) {
-      var hit = hits[i];
-      addCandidate(H - (hit.a0 - hit.by), false);
+    for (var si = 0; si < scan.length && candidates.length < o.maxCandidates; si++) {
+      addCandidate(scan[si].ov, false, scan[si].score);
     }
-    if (state && state.recent && state.recent.length >= 3) {
+    // 轨迹先验：期望附近补充候选，但不覆盖视觉证据
+    if (state && state.recent && state.recent.length >= 2) {
       var expected = median(state.recent);
       var sd = stddev(state.recent, expected);
       if (sd < o.trajStable) {
         for (var t = -o.trajRadius; t <= o.trajRadius; t += o.coarseStep) {
-          addCandidate(Math.round(expected + t), true);
+          var eov = Math.round(expected + t);
+          var escore = Infinity;
+          for (var q = 0; q < scan.length; q++) {
+            if (Math.abs(scan[q].ov - eov) < o.coarseStep * 2) { escore = scan[q].score; break; }
+          }
+          if (escore < o.goodDiff * 2) addCandidate(eov, true, escore);
         }
       }
     }
 
     candidates.sort(function (x, y) { return x.score - y.score; });
-    var best = candidates[0];
+    var best = candidates[0] || { overlap: scan[0].ov, score: scan[0].score, consensus: 0 };
+
+    // 轨迹消歧：连续滚动步长相近时，若轨迹窗口内存在视觉分数接近最优的候选，
+    // 优先选它（重复内容会产生多个并列视觉峰，轨迹是可靠的先验）。
+    if (state && state.recent && state.recent.length >= 1) {
+      var exp2 = median(state.recent);
+      var sd2 = stddev(state.recent, exp2);
+      if (sd2 <= o.trajStable) {
+        for (var ti = 0; ti < candidates.length; ti++) {
+          var c = candidates[ti];
+          if (Math.abs(c.overlap - exp2) <= o.trajRadius &&
+              c.score - best.score < Math.max(3, o.leadMin * 2)) {
+            best = c;
+            break;
+          }
+        }
+      }
+    }
     var second = candidates[1] || { score: Infinity };
     var lead = second.score - best.score;
-    // 当最优分数已经极低（远优于阈值）时，次优同样接近是正常现象，
-    // 此时放宽 lead 要求；分数接近阈值时才严格要求领先幅度。
     var effectiveLeadMin = best.score < o.goodDiff / 3 ? o.leadMin / 4 : o.leadMin;
     var lowConfidence = !(best.score < o.goodDiff &&
       best.consensus >= o.minConsensus && lead >= effectiveLeadMin);
@@ -297,14 +360,14 @@
     return {
       ok: true,
       overlap: Math.round(best.overlap),
-      rawOverlap: Math.round(rawOverlap),
+      rawOverlap: Math.round(best.overlap),
       score: best.score,
       consensus: best.consensus,
       lead: lead,
       lowConfidence: lowConfidence,
-      expandE: expand.e,
-      expandDiff: expand.diff,
-      anchor: { a0: anchor.a0, by: anchor.by, bx: anchor.bx, diff: anchor.diff, round: anchor.round },
+      scanTop: scan.slice(0, 3).map(function (x) {
+        return { ov: x.ov, score: Math.round(x.score * 10) / 10 };
+      }),
       candidates: candidates.length,
       message: lowConfidence ? '低置信度，建议手动核对重叠量' : ''
     };

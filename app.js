@@ -238,8 +238,9 @@ async function detectAll() {
     } else {
       cur.valid = cur.offs.overlap > 0;
     }
-    // 轨迹先验：最近 5 条已确认接缝
-    if (cur.valid && cur.offs.overlap > 0 && !cur.lowConfidence) {
+    // 轨迹先验：最近 5 条接缝。即使单条低置信，只要重叠量合理就入账，
+    // 用于后续接缝消歧（重复内容场景下视觉分数可能并列）。
+    if (cur.valid && cur.offs.overlap > 0 && cur.offs.overlap < cur.thumb.height * 0.8) {
       recent.push(cur.offs.overlap);
       if (recent.length > 5) recent.shift();
     }

@@ -29,9 +29,11 @@ function makePair(W, H, d, rowPattern, chrome) {
 }
 
 function pattern(x, y) {
-  // 无短周期的确定性伪随机图案，避免周期混淆造成假峰
-  var v = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0;
-  return 40 + (v % 180);
+  // 有结构的确定性图案（模拟真实截图：色带 + 文字块 + 低频渐变），
+  // 逐像素伪随机图案不符合真实截图特征，会让基于块的匹配失效。
+  var band = Math.floor(y / 40) % 3;
+  var text = (Math.floor(x / 12) + Math.floor(y / 8)) % 4;
+  return 60 + band * 25 + text * 12 + (y % 5) * 2;
 }
 
 test('toGray 转换长度与亮度', () => {
