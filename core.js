@@ -363,8 +363,16 @@
     var second = candidates[1] || { score: Infinity };
     var lead = second.score - best.score;
     var effectiveLeadMin = best.score < o.goodDiff / 3 ? o.leadMin / 4 : o.leadMin;
+    // 三个门槛任一「极强」即可放行：
+    //  - consensus 高：绝大多数分块都对得上（理想情况）
+    //  - 或者 score 极低且 lead 极大：真机截图经过 JPEG 有损压缩后，
+    //    分块共识率会被压缩噪声压到 60~80，但分数和领先幅度依然毫无歧义，
+    //    此时再要求 consensus>=85 会给出假警报，让「待确认」变成噪音。
+    var strongScore = best.score < o.goodDiff / 3;
+    var strongLead = lead >= o.leadMin * 4;
     var lowConfidence = !(best.score < o.goodDiff &&
-      best.consensus >= o.minConsensus && lead >= effectiveLeadMin);
+      (best.consensus >= o.minConsensus || (strongScore && strongLead)) &&
+      lead >= effectiveLeadMin);
 
     return {
       ok: true,
