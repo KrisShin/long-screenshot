@@ -93,16 +93,25 @@ test('layout 上盖下：输出高度 = 2H - o - Bbot，A 底栏被裁', () => {
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'under' }];
   const L = C.layout(dims, offs, 0);
   assert.equal(L.height, 150); // 200 - 40 - 10
-  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [40, 60]]);
+  // A 画到 90；A 最后一行(89)对应 B 的第 89-(100-40)=29 行，B 从 30 接上
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [30, 60]]);
 });
 
-test('layout 下盖上：最后一张保留自身底栏，输出高度 = 2H - o', () => {
+test('layout 下盖上：最后一张的底栏同样被裁，输出高度 = 2H - o - Bbot', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'over' }];
   const L = C.layout(dims, offs, 0);
-  assert.equal(L.height, 160); // 200 - 40
-  // d=60, Btop=15 → A 到 75，B 从 15 到 100（保留底栏）
-  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 75], [15, 85]]);
+  assert.equal(L.height, 150); // 200 - 40 - 10（最后一张的输入框也不留）
+  // d=60, Btop=15 → A 到 75，B 从 15 到 90（裁掉自身底栏）
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 75], [15, 75]]);
+});
+
+test('layout 单张图不裁底栏（没有拼接时裁了会丢内容）', () => {
+  const dims = [{ h: 100, th: 100, w: 50 }];
+  const offs = [{ cutBottom: 10 }];
+  const L = C.layout(dims, offs, 0);
+  assert.equal(L.height, 100);
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 100]]);
 });
 
 test('layout 间隙 gap 被计入总高度', () => {

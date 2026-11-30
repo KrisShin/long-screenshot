@@ -48,7 +48,8 @@
     scanMinOverlapRatio: 0.03,// 全区间扫描：最小重叠占图高比例
     scanMaxOverlapRatio: 0.90,// 最大重叠占图高比例
     scanStep: 4,              // 粗搜步长
-    scanRefineRadius: 6       // 精搜半径
+    scanRefineRadius: 6,      // 精搜半径
+    scanMinRowsRatio: 0.08    // 比较窗口最少占内容区高度的比例（窗口太短会被白区骗）
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -233,12 +234,20 @@
     var maxOv = Math.min(H - 8, Math.round(H * o.scanMaxOverlapRatio));
     var coarse = [];
     var step = o.scanStep;
-    // 比较「A 底部 ov 行」与「B 顶部 ov 行」，只取内容区 [top, bottom)
-    // 跳过状态栏/导航栏等固定 chrome，避免小 ov 假峰。
+    // 比较「A 底部 ov 行」与「B 顶部 ov 行」，只取内容区 [top, bottom)。
+    //
+    // 窗口必须同时落在 A、B 两边的内容区内：B 行 y ∈ [top, bottom)，
+    // 且 A 行 (H-ov+y) 也必须 ∈ [top, bottom)，于是
+    //   y ∈ [top, min(ov, bottom, bottom-(H-ov)))
+    // 旧实现漏掉了 `bottom-(H-ov)` 这一项：ov 小时 A 端窗口会整体滑进底栏
+    // （输入框/快捷表情栏），那里是均匀白区，平均灰度差≈0，于是小 ov 成为假峰。
+    // 真机 5 张淘宝聊天截图实测：真值 ov≈775 被误判成 247，选中的窗口只有 12 行
+    // 且全部落在白色输入框里。加上该项后 4 条接缝全部命中真值（775/749/879/639）。
+    var minRows = Math.max(16, Math.round((bottom - top) * o.scanMinRowsRatio));
     for (var ov = minOv; ov <= maxOv; ov += step) {
       var aTop = H - ov;
-      var lo = top, hi = Math.min(ov, bottom);
-      if (hi - lo < 12) continue;
+      var lo = top, hi = Math.min(ov, bottom, bottom - aTop);
+      if (hi - lo < minRows) continue;
       var d = regionDiff(a, b, W, 0, aTop + lo, 0, lo, W, hi - lo, o);
       coarse.push({ ov: ov, score: d });
     }
@@ -261,8 +270,8 @@
         var ov2 = center + dd;
         if (ov2 < minOv || ov2 > maxOv) continue;
         var aTop2 = H - ov2;
-        var lo2 = top, hi2 = Math.min(ov2, bottom);
-        if (hi2 - lo2 < 12) continue;
+        var lo2 = top, hi2 = Math.min(ov2, bottom, bottom - aTop2);
+        if (hi2 - lo2 < minRows) continue;
         var d2 = regionDiff(a, b, W, 0, aTop2 + lo2, 0, lo2, W, hi2 - lo2, o);
         if (d2 < best.score) best = { ov: ov2, score: d2 };
       }
@@ -390,7 +399,9 @@
       H[i] = Math.max(2, dims[i].h);
       scale[i] = H[i] / (dims[i].th || H[i]);
       var off = offsets[i] || {};
-      Bbot[i] = (i === n - 1) ? 0 : Math.max(0, (off.cutBottom || 0) * scale[i]);
+      // 每张的底栏都要裁：最后一张的输入框/表情栏同样是 chrome，留在长图最底部很碍眼。
+      // 只有单张图时保持原样（此时没有拼接，裁了会丢内容）。
+      Bbot[i] = (n === 1) ? 0 : Math.max(0, (off.cutBottom || 0) * scale[i]);
       Btop[i] = Math.max(0, (off.cutTop != null ? off.cutTop : o.contentTopRatio * (dims[i].th || 0)) * scale[i]);
       start[i] = 0;
       end[i] = H[i] - Bbot[i];
@@ -405,8 +416,11 @@
         end[j - 1] = clamp(d + Btop[j] + seam, 1, H[j - 1]);
         start[j] = clamp(Btop[j] + seam, 0, H[j] - 1);
       } else {
+        // 上盖下：A 画到自己的内容底（裁掉底栏），B 从「A 最后一行的下一行」接上。
+        // A 最后一行是 H-Bbot[j-1]-1，对应 B 的第 ov-Bbot[j-1]-1 行，
+        // 所以 B 必须从 ov-Bbot[j-1] 开始，而不是 ov（会重复）或 ov-Bbot[j]（B 底栏通常与 A 无关）。
         end[j - 1] = clamp(H[j - 1] - Bbot[j - 1] + seam, 1, H[j - 1]);
-        start[j] = clamp(ov - Bbot[j] + seam, 0, H[j] - 1);
+        start[j] = clamp(ov - Bbot[j - 1] + seam, 0, H[j] - 1);
       }
       end[j] = H[j] - Bbot[j];
     }

@@ -1,18 +1,23 @@
 /**
- * 长图拼接 v11.1
+ * 长图拼接 v11.3
  *
  * 核心算法已抽到 core.js（无 DOM 依赖，node 可测），规格见 ALGORITHM.md。
  *
- * 1) 衔接检测：锚点小块匹配（A 底部往上取小块 → B 内容区滑窗搜索 →
- *    失败逐轮 ×0.7 缩小重试）→ 同步扩张求最大高相似区 → 分块灰度+梯度评分
- *    → top-8 候选 + 轨迹先验 + score/consensus/lead 联合门槛。
+ * 1) 衔接检测：全区间重叠扫描（ov 3%~90%·H，直接比较「A 底部 ov 行」与「B 顶部 ov 行」，
+ *    窗口同时夹在 A、B 两侧内容区内）→ basin 精搜 → 分块评分给 consensus
+ *    → 轨迹消歧。排序分数完全由扫描决定，分块分数只作置信度参考。
  *    低置信度保留候选并标黄，由用户手动决定，不硬给 0。
  *
- * 2) 布局方向：下盖上（重叠区保留 B，默认；可避开上图底部浮动按钮）/ 上盖下（保留 A），
- *    精确坐标见 ALGORITHM.md §4.6；底栏裁剪沿用 detectOcclusion。
+ * 2) 底栏裁剪：零位移判据（固定 chrome 在相邻帧同位置重合，逐行差 <6），
+ *    每张都测、每张都裁（单张图除外）。见 detectOcclusion。
  *
- * 3) 手动覆盖：每条接缝可拖动重叠比例滑块、切换方向，
+ * 3) 布局方向：下盖上（重叠区保留 B，默认；可避开上图底部浮动按钮）/ 上盖下（保留 A），
+ *    精确坐标见 ALGORITHM.md §4.6。
+ *
+ * 4) 手动覆盖：每条接缝可拖动重叠比例滑块、切换方向，
  *    局部预览框实时合成接缝效果。
+ *
+ * 5) 保存：优先 navigator.share 走系统分享面板存相册，不可用时回落下载。
  */
 
 const $ = id => document.getElementById(id);
@@ -29,7 +34,7 @@ const els = {
   seamPreviewWrap: $('seamPreviewWrap'), seamPreviewTitle: $('seamPreviewTitle'),
   seamPreviewCanvas: $('seamPreviewCanvas'),
   resultCard: $('resultCard'), resultImg: $('resultImg'),
-  resultMeta: $('resultMeta'), download: $('downloadBtn'),
+  resultMeta: $('resultMeta'), save: $('saveBtn'),
   resultThumb: $('resultThumb'), viewer: $('viewer'), viewerImg: $('viewerImg'),
   viewerInfo: $('viewerInfo'), viewerClose: $('viewerClose'),
   viewerBody: $('viewerBody'),
@@ -43,6 +48,7 @@ const IOS_MAX_PIXELS = 12 * 1024 * 1024;
 let items = [];
 let seq = 0;
 let lastUrl = null;
+let lastBlob = null;
 
 /* ================= 排序 ================= */
 function nameNum(name) {
@@ -176,41 +182,45 @@ function detectOverlap(a, b, recent) {
 }
 
 /**
- * 检测 A 底部固定 UI 高度（缩略图行）。
+ * 检测底部固定 UI 高度（缩略图行）。
  *
- * 手机截图底部的输入框 / dock / tab bar 通常是半透明毛玻璃，
- * 逐行像素比对容易被背景内容干扰，因此这里取「检测值」与「经验下限」的较大者：
- *  - 检测：从底部往上找位移≈0 的连续段（固定 UI 的特征）
- *  - 兜底：不低于图高的 UI_MIN_RATIO，避免漏检导致输入框残留在长图里
+ * 底栏（输入框 / 快捷表情 / tab bar）是**固定 chrome**：滚动时它不动，
+ * 所以两张相邻截图在底栏区是**零位移**重合的。判据就是「同一行 y 的差≈0」，
+ * 从图底往上走，直到遇到第一行有内容变化为止。
+ *
+ * 旧实现从图底往上逐行在 B 里搜最佳匹配位移，有两个坑：
+ *  1) `by += 2` 从偶数 lo 起步，永远测不到奇数行 → 1363 起的固定行被判成不匹配，
+ *     底栏只裁到 203 行（真值 235），输入框和表情栏就留在长图里了；
+ *  2) 半透明毛玻璃让"最佳匹配"漂移，位移容差又设得宽，边界不稳定。
+ * 零位移判据没有这两个问题：真机 5 帧实测全部 235±1。
+ *
+ * 取「检测值」与「经验下限」的较大者，避免漏检导致输入框残留。
  * 用户仍可用界面上的「底栏 ±」微调。
  */
 const UI_MIN_RATIO = 0.13;   // iPhone 输入框/底栏常见高度，经验下限
+const CHROME_ROW_DIFF = 6;   // 零位移行差低于此值视为固定 chrome
 
-function detectOcclusion(a, b, ov) {
+function detectOcclusion(a, b) {
   const rowLen = PREVIEW_W * 4;
   const A = grayData(a.grayCanvas), B = grayData(b.grayCanvas);
   const H = a.grayCanvas.height, BH = b.grayCanvas.height;
-  const maxBand = Math.round(H * MAX_UI_BAND);
-  const dispTol = ov * 0.35;
+  const maxBand = Math.min(Math.round(H * MAX_UI_BAND), H, BH);
+  const STEP = 4;
   let top = H;
 
   for (let k = 0; k < maxBand; k++) {
-    const y = H - 1 - k;
-    const lo = Math.max(0, y - Math.round(ov * 0.8));
-    const hi = Math.min(BH, y + Math.round(ov * 0.8));
-    let bestD = Infinity, bestBy = -1;
-    for (let by = lo; by < hi; by += 2) {
-      let d = 0;
-      for (let p = 0; p < rowLen; p += 4)
-        d += Math.abs(A[y * rowLen + p] - B[by * rowLen + p]);
-      d /= PREVIEW_W;
-      if (d < bestD) { bestD = d; bestBy = by; }
+    // 按图底对齐取行：A 的第 H-1-k 行对 B 的第 BH-1-k 行。
+    // 两张图高度可能不同（不同机型/不同滚动位置），从顶部对齐会越界或错位。
+    const ya = H - 1 - k, yb = BH - 1 - k;
+    let d = 0, n = 0;
+    for (let p = 0; p < rowLen; p += 4 * STEP) {
+      d += Math.abs(A[ya * rowLen + p] - B[yb * rowLen + p]);
+      n++;
     }
-    if (bestBy < 0) break;
-    const disp = Math.abs(y - bestBy);
-    if (disp < dispTol && bestD < 16) top = y;
-    else if (top < H) break;
+    if (n && d / n < CHROME_ROW_DIFF) top = ya;
+    else break;
   }
+
   const detected = H - top;
   const floor = Math.round(H * UI_MIN_RATIO);
   return Math.max(detected, floor);
@@ -244,15 +254,13 @@ async function detectAll() {
       recent.push(cur.offs.overlap);
       if (recent.length > 5) recent.shift();
     }
-    prev.offs.cutBottom = cur.offs.overlap > 0
-      ? detectOcclusion(prev, cur, cur.offs.overlap) : 0;
     await new Promise(res => setTimeout(res, 0));
   }
-  // 最后一张的底栏高度参考前面几张的中位数
-  const refs = items.slice(0, -1).map(it => it.offs.cutBottom).filter(v => v > 0);
-  if (refs.length) {
-    refs.sort((a, b) => a - b);
-    items[items.length - 1].offs.cutBottom = refs[(refs.length / 2) | 0];
+  // 底栏高度：每张图都要测（最后一张的输入框也要裁掉）。
+  // 底栏是固定 chrome，相邻两帧零位移重合，用邻居当参照即可。
+  for (let i = 0; i < items.length; i++) {
+    const ref = i > 0 ? items[i - 1] : items[i + 1];
+    items[i].offs.cutBottom = ref ? detectOcclusion(items[i], ref) : 0;
   }
 }
 
@@ -543,10 +551,9 @@ els.gen.onclick = async () => {
 
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(out.blob);
+    lastBlob = out.blob;
     els.resultImg.src = lastUrl;
     els.viewerImg.src = lastUrl;
-    els.download.href = lastUrl;
-    els.download.download = makeFileName();
     els.resultMeta.textContent =
       `${out.w} × ${out.h} px · ${(out.blob.size / 1048576).toFixed(2)} MB`;
     els.viewerInfo.textContent = `${out.w} × ${out.h} · ${(out.blob.size / 1048576).toFixed(2)} MB`;
@@ -595,6 +602,48 @@ function makeFileName() {
   const count = items.length;
   return `${base}_${count}图_${ts}.jpg`;
 }
+
+/* ================= 保存到相册 ================= */
+/**
+ * 保存图片。目标是「进相册」而不是「进文件」。
+ *
+ * 浏览器没有直接写相册的 API，各平台的可达路径不同，按优先级试：
+ *  1) Web Share（iOS Safari 15+ / Android Chrome）：navigator.share({files}) 会弹系统
+ *     分享面板，选「存储图像」/「保存到相册」即入相册。这是唯一真正的「一步到相册」。
+ *  2) Android Chrome 支持 File System Access 时也能直接落盘，但通常落在下载目录。
+ *  3) 兜底：下载。桌面浏览器、或分享不可用时只能下载到「文件/下载」。
+ * 所以按钮文案要如实反映结果，不要承诺做不到的事。
+ */
+async function saveToAlbum() {
+  if (!lastBlob) return;
+  const name = makeFileName();
+  const file = new File([lastBlob], name, { type: 'image/jpeg' });
+
+  // 1) 系统分享面板（iOS/Android 可存相册）
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      els.save.textContent = '已保存';
+      setTimeout(() => { els.save.textContent = '保存到相册'; }, 1600);
+      return;
+    } catch (err) {
+      // 用户取消（AbortError）不算失败，也不该继续走下载
+      if (err && err.name === 'AbortError') return;
+      // 其他错误继续尝试兜底
+    }
+  }
+
+  // 2) 兜底：下载（桌面 / 不支持分享的浏览器）
+  const a = document.createElement('a');
+  a.href = lastUrl;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  els.save.textContent = '已下载';
+  setTimeout(() => { els.save.textContent = '保存到相册'; }, 1600);
+}
+els.save.onclick = saveToAlbum;
 
 function setp(p, t) {
   els.bar.style.width = p + '%';
