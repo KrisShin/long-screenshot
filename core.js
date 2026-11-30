@@ -399,9 +399,9 @@
       H[i] = Math.max(2, dims[i].h);
       scale[i] = H[i] / (dims[i].th || H[i]);
       var off = offsets[i] || {};
-      // 每张的底栏都要裁：最后一张的输入框/表情栏同样是 chrome，留在长图最底部很碍眼。
-      // 只有单张图时保持原样（此时没有拼接，裁了会丢内容）。
-      Bbot[i] = (n === 1) ? 0 : Math.max(0, (off.cutBottom || 0) * scale[i]);
+      // 只有「后面还有图覆盖它」的底栏才裁。最后一张的底栏要保留：
+      // 长图末尾挂着输入框/表情栏才像一张真实的截图，裁掉反而像被切过。
+      Bbot[i] = (i === n - 1) ? 0 : Math.max(0, (off.cutBottom || 0) * scale[i]);
       Btop[i] = Math.max(0, (off.cutTop != null ? off.cutTop : o.contentTopRatio * (dims[i].th || 0)) * scale[i]);
       start[i] = 0;
       end[i] = H[i] - Bbot[i];

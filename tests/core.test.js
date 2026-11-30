@@ -88,22 +88,22 @@ test('轨迹先验：稳定历史使候选偏向期望值', () => {
   assert.ok(Math.abs(r.overlap - 240) <= 16, `o=${r.overlap}`);
 });
 
-test('layout 上盖下：输出高度 = 2H - o - Bbot，A 底栏被裁', () => {
+test('layout 上盖下：A 底栏被裁，最后一张保留自身底栏', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'under' }];
   const L = C.layout(dims, offs, 0);
-  assert.equal(L.height, 150); // 200 - 40 - 10
-  // A 画到 90；A 最后一行(89)对应 B 的第 89-(100-40)=29 行，B 从 30 接上
-  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [30, 60]]);
+  assert.equal(L.height, 160); // 200 - 40 + 0：A 裁 10，B 不裁
+  // A 画到 90；A 最后一行(89)对应 B 的第 89-(100-40)=29 行，B 从 30 接上到 100
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [30, 70]]);
 });
 
-test('layout 下盖上：最后一张的底栏同样被裁，输出高度 = 2H - o - Bbot', () => {
+test('layout 下盖上：A 被 B 覆盖，最后一张保留自身底栏', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'over' }];
   const L = C.layout(dims, offs, 0);
-  assert.equal(L.height, 150); // 200 - 40 - 10（最后一张的输入框也不留）
-  // d=60, Btop=15 → A 到 75，B 从 15 到 90（裁掉自身底栏）
-  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 75], [15, 75]]);
+  assert.equal(L.height, 160); // 200 - 40 + 0：B 保留自身底栏
+  // d=60, Btop=15 → A 到 75，B 从 15 画到 100
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 75], [15, 85]]);
 });
 
 test('layout 单张图不裁底栏（没有拼接时裁了会丢内容）', () => {
@@ -118,5 +118,5 @@ test('layout 间隙 gap 被计入总高度', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'under' }];
   const L = C.layout(dims, offs, 12);
-  assert.equal(L.height, 162);
+  assert.equal(L.height, 172);
 });
