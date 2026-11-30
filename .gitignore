@@ -1,0 +1,16 @@
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# 依赖与构建产物（当前项目无构建步骤）
+node_modules/
+dist/
+
+# 本地调试产物
+*.log
+*.py
+scan_*.png
+arrow_zoom.png
