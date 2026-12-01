@@ -74,6 +74,7 @@
   }
 
   .appbar-row{display:flex; align-items:center; gap:10px}
+  .appbar-logo{width:32px;height:32px;flex:none;display:block;border-radius:8px}
   .appbar-txt{flex:1; min-width:0}
   h1{font-size:19px;font-weight:700;margin:0;letter-spacing:.2px}
   .subtitle{color:var(--sub);font-size:11.5px;margin:1px 0 0}
@@ -255,12 +256,14 @@
     text-align:center;padding:14px 16px 18px;margin-top:8px;
     font-size:12px;color:var(--sub);line-height:1.6;
   }
-  .brand-text b{color:#0a84ff;font-weight:700}
-  .brand-sep{margin:0 6px;color:var(--border)}
   .brand-link{color:var(--sub);text-decoration:none;
     border-bottom:1px dotted var(--border);transition:color .15s}
   .brand-link:hover{color:var(--accent)}
   .brand-link:active{color:#fff}
+  .brand-name{font-size:13px;font-weight:700;color:var(--text)}
+  /* 版本号 = 日期(YYMMDD) + 当天 main 分支第 N 次提交（发布时写死，见文件底部注释） */
+  .brand-ver{margin-top:3px;font-size:11px;color:#6c6c76;
+    font-variant-numeric:tabular-nums;letter-spacing:.3px}
 </style>
 
 <script>
@@ -380,8 +383,9 @@
 
 <header class="appbar">
   <div class="appbar-row">
+    <img class="appbar-logo" src="icon.svg" alt="" aria-hidden="true">
     <div class="appbar-txt">
-      <h1>长图拼接<span id="__v" style="font-size:10px;color:#8e8e98;font-weight:400;margin-left:6px">· TopUtils v22</span></h1>
+      <h1>长图拼接</h1>
       <p class="subtitle">逐对检测衔接 · 纯本地处理</p>
     </div>
     <div class="appbar-actions">
@@ -553,9 +557,10 @@
   哪条接缝看着不对，点它单独调；调坏了点「恢复算法值」或顶部「重置」。
 </div>
 <div class="brand-bar">
-  <span class="brand-text">属于 <b>TopUtils</b> 工具集</span>
-  <span class="brand-sep">·</span>
-  <a class="brand-link" href="https://toputils.top" target="_blank" rel="noopener">toputils.top</a>
+  <a class="brand-link brand-name" href="https://toputils.top" target="_blank" rel="noopener">TopUtils · 顶尖工具</a>
+  <!-- 版本号规则：v + 日期(YYMMDD) + 当天 main 分支第 N 次提交。
+       发布前执行 git log --since=<当天日期> --oneline | wc -l（含本次提交）取 N。 -->
+  <div class="brand-ver">v261201.19</div>
 </div>
 
 <script src="core.js"></script>
