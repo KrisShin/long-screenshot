@@ -1,12 +1,12 @@
 {
-  "name": "长图拼接 · iPhone",
+  "name": "长图拼接 · TopUtils",
   "short_name": "长图拼接",
-  "description": "把多张截图按顺序拼成一张长图，纯本地处理",
+  "description": "TopUtils 工具集 · 纯本地、零上传，把多张截图拼成一张长图",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f5f7",
-  "theme_color": "#f5f5f7",
+  "background_color": "#0b0b0d",
+  "theme_color": "#0b0b0d",
   "icons": [
     {
       "src": "icon.svg",

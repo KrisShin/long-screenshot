@@ -237,6 +237,18 @@
     transition:opacity .18s,transform .18s;backdrop-filter:blur(12px);
     max-width:calc(100% - 48px);text-align:center}
   .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- TopUtils 品牌归属条 ---------- */
+  .brand-bar{
+    text-align:center;padding:14px 16px 18px;margin-top:8px;
+    font-size:12px;color:var(--sub);line-height:1.6;
+  }
+  .brand-text b{color:#0a84ff;font-weight:700}
+  .brand-sep{margin:0 6px;color:var(--border)}
+  .brand-link{color:var(--sub);text-decoration:none;
+    border-bottom:1px dotted var(--border);transition:color .15s}
+  .brand-link:hover{color:var(--accent)}
+  .brand-link:active{color:#fff}
 </style>
 
 <script>
@@ -470,9 +482,15 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- TopUtils 品牌归属 -->
 <div class="tip">
   <b>用法：</b>添加截图 → 自动按时间排序 → 自动检测衔接 → 生成长图。<br>
   哪条接缝看着不对，点它单独调；调坏了点「恢复算法值」或顶部「重置」。
+</div>
+<div class="brand-bar">
+  <span class="brand-text">属于 <b>TopUtils</b> 工具集</span>
+  <span class="brand-sep">·</span>
+  <a class="brand-link" href="https://toputils.top" target="_blank" rel="noopener">toputils.top</a>
 </div>
 
 <script src="core.js"></script>
