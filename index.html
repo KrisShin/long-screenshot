@@ -13,7 +13,9 @@
 <title>长图拼接</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<!-- iOS 不支持 SVG 的 apple-touch-icon，必须给 PNG，否则主屏图标只会是页面截图 -->
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style>
   :root{
     --bg:#0b0b0d; --card:#16161a; --card2:#1f1f25; --card3:#26262e; --text:#f2f2f5;
