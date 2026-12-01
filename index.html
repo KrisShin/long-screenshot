@@ -284,19 +284,22 @@
         var W=window.innerWidth,H=window.innerHeight;
         var ab=document.querySelector('.actionbar');
         var abH=ab?ab.getBoundingClientRect().height:0;
-        // ★ 核心：运行时测量 actionbar 真实总高度（含 safe-area bottom padding）
-        // 把它设为 --AB-H，body padding-bottom 直接用这个值
         if(abH>0) document.documentElement.style.setProperty('--AB-H', abH+'px');
+        // ★ 额外诊断：appbar 的 h1 和父元素 computed style，查模糊来源
+        var h1=document.querySelector('.appbar h1');
+        var bar=document.querySelector('.appbar');
+        var h1cs=h1?getComputedStyle(h1):null;
+        var barcs=bar?getComputedStyle(bar):null;
+        var h1info=h1cs?('f:'+(h1cs.filter||'none')+' o:'+(+h1cs.opacity).toFixed(2)+' sm:'+(h1cs.textShadow||'none')+' ws:'+(h1cs.webkitFontSmoothing||'?')):'';
+        var barinfo=barcs?('bf:'+(barcs.backdropFilter||'none').replace('blur(','b(')+' tr:'+(barcs.transform||'none').replace('translateZ(0)','tZ(0)')):'';
         d.textContent=[
           mode,
           'T:'+cs.getPropertyValue('--SAFE-T').trim(),
           'B:'+cs.getPropertyValue('--SAFE-B').trim(),
-          'L:'+cs.getPropertyValue('--SAFE-L').trim(),
-          'R:'+cs.getPropertyValue('--SAFE-R').trim(),
-          'envT:'+probe.style.height,
-          'envB:'+probeB.style.height,
           'ABH:'+abH.toFixed(0),
           'W:'+W+' H:'+H,
+          'h1['+h1info+']',
+          'bar['+barinfo+']',
           '#'+(__refreshCount++)
         ].join(' ');
       }
