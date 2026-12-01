@@ -2,9 +2,13 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1">
+<!-- 不用 viewport-fit=cover：iOS 26 对 cover 的 standalone Web App 会在状态栏下沿
+     叠加约 32px 的 Liquid Glass 渐进模糊（scroll edge effect），网页无法用 CSS 关闭，
+     实测标题正好落在模糊带里。让视口停在安全区内即可避开。 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- black 而非 black-translucent：iOS 26 全屏穿透时状态栏玻璃会折射/虚化紧贴其下的标题 -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0b0b0d">
 <title>长图拼接</title>
 <link rel="manifest" href="manifest.json">
@@ -22,18 +26,18 @@
     --SAFE-R: env(safe-area-inset-right, 0px);
     --tap:44px;               /* 触屏最小点击尺寸 */
     --bar-h:calc(58px + var(--SAFE-B));
+    --pad-b:8px;              /* 底栏按钮到屏幕底边的安全距离 */
   }
   /* ---------- PWA standalone 模式的差异适配 ----------
      没有浏览器 chrome，整屏都是内容区，相同绝对高度的 UI 组件视觉占比更大 */
   @media (display-mode: standalone) {
     :root {
       --bar-h:calc(50px + var(--SAFE-B));
+      /* 无浏览器 UI 时自己要给 home 指示条让位：
+         去掉了 viewport-fit=cover，env(safe-area-inset-bottom) 不再报 34px，
+         所以这里用显式值，26px ≈ 按钮底边离屏幕底边的高度 */
+      --pad-b:26px;
     }
-    .actionbar {
-      padding-top:6px;
-      padding-bottom:calc(6px + var(--SAFE-B));
-    }
-    /* appbar 已经是 position:fixed，不再需要 sticky 模糊绕过 hack */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{background:var(--bg)}
@@ -42,25 +46,31 @@
     margin:0 auto; color:var(--text); max-width:560px;
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
     font-size:15px; line-height:1.45;
-    /* 顶部留 safe-area + 一点缓冲（让第一张卡片不紧贴状态栏）
-       左右 safe-area 让横屏/灵动岛时不贴边，底部 safe-area 避开 home 指示条 */
+    /* 顶部不留白：appbar 在文档流里（sticky），自己占位，卡片不可能被它盖住 */
     /* --AB-H 由 JS 运行时测量 .actionbar 真实总高度写入，
                        确保 body 底部留出的空间精确等于 actionbar + safe-area */
-    padding:var(--AB-TOP-H, calc(var(--SAFE-T) + 24px)) calc(16px + var(--SAFE-R)) var(--AB-H, calc(var(--bar-h) + 4px)) calc(16px + var(--SAFE-L));
+    padding:0 calc(16px + var(--SAFE-R)) var(--AB-H, calc(var(--bar-h) + 4px)) calc(16px + var(--SAFE-L));
     overscroll-behavior-y:contain;
   }
 
-  /* ---------- 顶部条 ---------- */
+  /* ---------- 顶部条 ----------
+     sticky 而非 fixed：随文档流占位，内容永远从它下面开始，
+     不再依赖 JS 量高度（量早了或 safe-area 未就绪都会算出偏小的留白，卡片就会被盖住）。 */
   .appbar{
-    position:fixed; top:0; left:0; right:0; z-index:20;
+    position:sticky; top:0; z-index:20;
     margin:0 calc(-16px - var(--SAFE-R)) 0 calc(-16px - var(--SAFE-L));
-    padding-top:calc(var(--SAFE-T) + 0px);
-    padding-right:calc(16px + var(--SAFE-R));
-    padding-bottom:6px;
-    padding-left:calc(16px + var(--SAFE-L));
+    padding:calc(var(--SAFE-T) + 10px) calc(16px + var(--SAFE-R)) 8px calc(16px + var(--SAFE-L));
     background:var(--bg);
     border-bottom:1px solid rgba(42,42,49,.8);
   }
+  /* 兜底：状态栏区域铺一块与页面同色的 fixed 色块。
+     iOS 26 会用「贴顶的 fixed 不透明盒」的颜色替代玻璃采样，
+     即使将来重新启用 cover 也不会再虚化下方内容。 */
+  .appbar-fill{
+    position:fixed; top:0; left:0; right:0; height:var(--SAFE-T);
+    background:var(--bg); z-index:19; pointer-events:none;
+  }
+
   .appbar-row{display:flex; align-items:center; gap:10px}
   .appbar-txt{flex:1; min-width:0}
   h1{font-size:19px;font-weight:700;margin:0;letter-spacing:.2px}
@@ -195,8 +205,10 @@
   .warn-line{font-size:11.5px;color:var(--warn);line-height:1.55;margin:6px 2px 0}
 
   /* ---------- 底部固定操作条 ---------- */
+  /* 底部安全距离：--pad-b（PWA 26px / 浏览器 8px）+ 少量 safe-area。
+     去掉 viewport-fit=cover 后 env() 基本恒为 0，保留是为了兼容 Android 挖孔屏。 */
   .actionbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
-    padding:8px calc(16px + var(--SAFE-R)) calc(8px + var(--SAFE-B)) calc(16px + var(--SAFE-L));
+    padding:8px calc(16px + var(--SAFE-R)) calc(var(--pad-b) + min(var(--SAFE-B), 12px)) calc(16px + var(--SAFE-L));
     background:rgba(11,11,13,.94); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
     border-top:1px solid rgba(42,42,49,.9)}
   .actionbar-inner{max-width:560px;margin:0 auto;display:flex;gap:9px}
@@ -229,7 +241,7 @@
   [hidden]{display:none!important}
 
   /* ---------- 轻提示 ---------- */
-  .toast{position:fixed;left:50%;bottom:calc(var(--bar-h) + 18px);transform:translate(-50%,8px);
+  .toast{position:fixed;left:50%;bottom:calc(var(--AB-H, 80px) + 18px);transform:translate(-50%,8px);
     z-index:120;background:rgba(40,40,48,.96);color:#fff;font-size:13px;font-weight:500;
     padding:10px 18px;border-radius:22px;opacity:0;pointer-events:none;
     transition:opacity .18s,transform .18s;backdrop-filter:blur(12px);
@@ -250,104 +262,119 @@
 </style>
 
 <script>
-  // 运行时探测真实 safe-area。CSS env() 在某些环境（旧 WebView、桌面浏览器）返回 0，
-  // 我们用 JS 读 computed height 拿到真实值，写回 --SAFE-T 让后续布局自动对齐。
+  // 运行时同步 safe-area 与底栏尺寸。
+  // CSS env() 在旧 WebView / 桌面浏览器可能返回 0，用探测元素读真实值写回变量。
+  // 注意：本脚本在 <head> 执行，body 里的节点此时还不存在，所以测量放在 boot() 里，
+  // 由 DOMContentLoaded / load / 前 20 帧轮询触发（iOS PWA 首帧 safe-area 可能还是 0）。
   (function(){
-    var probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;top:0;left:0;height:env(safe-area-inset-top,0);width:0;pointer-events:none;visibility:hidden';
-    document.head.appendChild(probe);
+    var root = document.documentElement;
+
+    /* ================= 调试总开关 =================
+       默认关闭。开启方式：
+         1) 地址后加 ?debug=1 临时开启（?debug=0 强制关闭），刷新即失效，适合 Safari；
+         2) 连点页面标题 5 下切换，选择会记住，适合没有地址栏的 PWA。
+       开启后显示：各区块虚线边界 + 底部诊断条（MODE/SAFE/底栏高度等）。 */
+    var DEBUG_KEY = '__longshot_debug';
+    function debugOn(){
+      try {
+        if (/(?:^|[?&])debug=0(?:&|$)/.test(location.search)) return false;
+        if (/(?:^|[?&])debug(?:=1)?(?:&|$)/.test(location.search)) return true;
+        return localStorage.getItem(DEBUG_KEY) === '1';
+      } catch (e) { return false; }
+    }
+    function applyDebug(on){
+      root.classList.toggle('debug', on);
+      try { localStorage.setItem(DEBUG_KEY, on ? '1' : '0'); } catch (e) {}
+    }
+    if (debugOn()) root.classList.add('debug');
+
+    var probeT = document.createElement('div');
+    probeT.style.cssText = 'position:fixed;top:0;left:0;height:env(safe-area-inset-top,0);width:0;pointer-events:none;visibility:hidden';
     var probeB = document.createElement('div');
     probeB.style.cssText = 'position:fixed;bottom:0;left:0;height:env(safe-area-inset-bottom,0);width:0;pointer-events:none;visibility:hidden';
+    document.head.appendChild(probeT);
     document.head.appendChild(probeB);
-    function refresh(){
-      var st = parseFloat(getComputedStyle(probe).height) || 0;
-      var sb = parseFloat(getComputedStyle(probeB).height) || 0;
-      document.documentElement.style.setProperty('--SAFE-T', st + 'px');
-      document.documentElement.style.setProperty('--SAFE-B', sb + 'px');
-    }
-    try {
-    // iOS PWA standalone 首次渲染时 env(safe-area-inset-top) 可能还是 0，
-    // 用 RAF 循环探测直到值稳定，再写回 CSS 变量
-    var __rafCount = 0, __rafMax = 30, __lastST = -1, __stableFrames = 0;
-    function __rafRefresh() {
-      refresh();
-      var curST = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--SAFE-T')) || 0;
-      if (curST === __lastST) __stableFrames++; else __stableFrames = 0;
-      __lastST = curST;
-      __rafCount++;
-      // 连续 3 帧相同，或跑了 30 帧兜底
-      if (__stableFrames >= 3 || __rafCount >= __rafMax) return;
-      requestAnimationFrame(__rafRefresh);
-    }
-    // 延迟 50ms 让 iOS PWA 的 safe-area 值就绪
-    setTimeout(__rafRefresh, 50);
-    } catch(__e){ document.getElementById('__diag').textContent = 'JS-ERR: '+__e.message; console.error(__e); }
 
-    // === 诊断面板 JS 更新 ===
-    (function(){
-      var d = document.getElementById('__diag'); // 直接用 HTML 里已经存在的静态 div
-      if(!d){ console.error('诊断 div 不存在'); return; }
-      var __refreshCount=0;
-      function upd(){
-        var cs=getComputedStyle(document.documentElement);
-        var mode=matchMedia('(display-mode: standalone)').matches?'PWA':'BROWSER';
-        var W=window.innerWidth,H=window.innerHeight;
-        var ab=document.querySelector('.actionbar');
-        var abH=ab?ab.getBoundingClientRect().height:0;
-        if(abH>0) document.documentElement.style.setProperty('--AB-H', abH+'px');
-        // ★ appbar 改为 fixed 后，body 需要 top padding 避开它
-        var bar2=document.querySelector('.appbar');
-        var barH=bar2?bar2.getBoundingClientRect().height:0;
-        if(barH>0) document.documentElement.style.setProperty('--AB-TOP-H', (barH+1)+'px');
-        // ★ 额外诊断：appbar 的 h1 和父元素 computed style，查模糊来源
-        var h1=document.querySelector('.appbar h1');
-        var bar=document.querySelector('.appbar');
-        var h1cs=h1?getComputedStyle(h1):null;
-        var barcs=bar?getComputedStyle(bar):null;
-        var h1info=h1cs?('f:'+(h1cs.filter||'none')+' o:'+(+h1cs.opacity).toFixed(2)+' sm:'+(h1cs.textShadow||'none')+' ws:'+(h1cs.webkitFontSmoothing||'?')):'';
-        var barinfo=barcs?('bf:'+(barcs.backdropFilter||'none').replace('blur(','b(')+' tr:'+(barcs.transform||'none').replace('translateZ(0)','tZ(0)')):'';
-        d.textContent=[
-          'MODE:'+mode,
-          'SAFE-T:'+cs.getPropertyValue('--SAFE-T').trim(),
-          'SAFE-B:'+cs.getPropertyValue('--SAFE-B').trim(),
-          'AB-H:'+abH.toFixed(0),
-          'APP-H:'+(barH||0).toFixed(0),
-          'BODY-PAD-T:'+getComputedStyle(document.body).paddingTop,
-          'BODY-PAD-B:'+getComputedStyle(document.body).paddingBottom,
-          'W:'+W+' H:'+H,
-          'h1-filter:'+h1info,
-          'bar-bf:'+barinfo,
-          '#'+(__refreshCount++)
-        ].join('\n');
-      }
-      upd();
-      window.addEventListener('resize',upd,{passive:true});
-      window.addEventListener('orientationchange',upd,{passive:true});
+    function sync(){
+      try {
+        root.style.setProperty('--SAFE-T', (parseFloat(getComputedStyle(probeT).height) || 0) + 'px');
+        root.style.setProperty('--SAFE-B', (parseFloat(getComputedStyle(probeB).height) || 0) + 'px');
+        // 底栏真实高度写进 --AB-H，body 底部留白才有精确值
+        var ab = document.querySelector('.actionbar');
+        if (ab) {
+          var h = Math.ceil(ab.getBoundingClientRect().height);
+          if (h > 0) root.style.setProperty('--AB-H', h + 'px');
+        }
+        updateDiag();
+      } catch (e) { console.error(e); }
+    }
+
+    function updateDiag(){
+      if (!root.classList.contains('debug')) return;
+      var d = document.getElementById('__diag');
+      if (!d) return;
+      var cs = getComputedStyle(root);
+      var ab = document.querySelector('.actionbar');
+      var abCS = ab ? getComputedStyle(ab) : null;
+      d.textContent = 'MODE:' + (matchMedia('(display-mode: standalone)').matches ? 'PWA' : 'BROWSER')
+        + ' T:' + (cs.getPropertyValue('--SAFE-T').trim() || '0')
+        + ' B:' + (cs.getPropertyValue('--SAFE-B').trim() || '0')
+        + ' AB:' + (ab ? Math.round(ab.getBoundingClientRect().height) : 0)
+        + ' PB:' + (abCS ? abCS.paddingBottom : '0')
+        + ' H:' + window.innerHeight + '/' + ((window.screen && window.screen.height) || 0);
+    }
+
+    // 连点页面标题 5 下切换调试开关（PWA 没有地址栏时用这个）
+    function bindDebugGesture(){
+      var t = document.querySelector('.appbar-txt');
+      if (!t || t.__dbgBound) return;
+      t.__dbgBound = true;
+      var taps = [];
+      t.addEventListener('click', function(){
+        var now = Date.now();
+        taps = taps.filter(function(x){ return now - x < 2000; });
+        taps.push(now);
+        if (taps.length < 5) return;
+        taps = [];
+        applyDebug(!root.classList.contains('debug'));
+        sync();
+      });
+    }
+
+    function boot(){ sync(); bindDebugGesture(); }
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+    window.addEventListener('load', boot);
+    window.addEventListener('resize', boot, {passive:true});
+    window.addEventListener('pageshow', boot, {passive:true});
+    var n = 0;
+    (function poll(){
+      boot();
+      if (++n < 20) requestAnimationFrame(poll);
     })();
-    window.addEventListener('resize', refresh, {passive:true});
-    window.addEventListener('orientationchange', refresh, {passive:true});
-    // PWA 从后台切回前台时可能触发横屏切换
-    window.addEventListener('pageshow', refresh, {passive:true});
   })();
 </script>
 </head>
 <body>
 
-<!-- ★★★ 诊断面板：直接内联，不依赖 JS 创建，JS 挂了也能看到 ★★★
-     绝对居中 + 大红底 + 18px 大字 → 确保任何模式下都能看到 -->
-<div id="__diag" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
-  z-index:99999;background:#ff0000;color:#fff;font-size:18px;font-weight:700;
-  padding:16px 24px;border-radius:12px;font-family:monospace;text-align:center;
-  line-height:1.5;pointer-events:none;box-shadow:0 4px 20px rgba(255,0,0,.5);
-  max-width:320px;white-space:pre-wrap">LOADING...</div>
+<!-- 诊断面板：同样受调试总开关控制，默认隐藏 -->
+<div id="__diag" style="position:fixed;left:8px;bottom:calc(var(--AB-H, 88px) + 10px);
+  z-index:99999;background:rgba(255,0,0,.85);color:#fff;font-size:10px;font-weight:600;
+  padding:4px 8px;border-radius:8px;font-family:monospace;line-height:1.5;
+  pointer-events:none;max-width:calc(100% - 16px);white-space:pre-wrap">LOADING...</div>
 
-<!-- 辅助 debug：outline 所有关键块的边界（临时） -->
+<!-- 调试参考线：受总开关控制（?debug=1 或连点标题 5 下），默认不显示 -->
 <style>
-  body{outline:2px dashed #ff3b30!important;outline-offset:-2px!important}
-  .appbar{outline:2px dashed #ffcc00!important;outline-offset:-2px!important}
-  .actionbar{outline:2px dashed #00ff00!important;outline-offset:-2px!important}
-  header[class*=appbar] + *{outline:2px solid #0a84ff!important;outline-offset:-2px!important}
+  html.debug body{outline:2px dashed #ff3b30!important;outline-offset:-2px!important}
+  html.debug .appbar{outline:2px dashed #ffcc00!important;outline-offset:-2px!important}
+  html.debug .actionbar{outline:2px dashed #00ff00!important;outline-offset:-2px!important}
+  html.debug header[class*=appbar] + *{outline:2px solid #0a84ff!important;outline-offset:-2px!important}
+  #__diag{display:none}
+  html.debug #__diag{display:block}
 </style>
+
+<div class="appbar-fill" aria-hidden="true"></div>
 
 <header class="appbar">
   <div class="appbar-row">
