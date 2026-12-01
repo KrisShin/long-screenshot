@@ -48,13 +48,13 @@
        左右 safe-area 让横屏/灵动岛时不贴边，底部 safe-area 避开 home 指示条 */
     /* --AB-H 由 JS 运行时测量 .actionbar 真实总高度写入，
                        确保 body 底部留出的空间精确等于 actionbar + safe-area */
-    padding:0 calc(16px + var(--SAFE-R)) var(--AB-H, calc(var(--bar-h) + 4px)) calc(16px + var(--SAFE-L));
+    padding:var(--AB-TOP-H, calc(var(--SAFE-T) + 24px)) calc(16px + var(--SAFE-R)) var(--AB-H, calc(var(--bar-h) + 4px)) calc(16px + var(--SAFE-L));
     overscroll-behavior-y:contain;
   }
 
   /* ---------- 顶部条 ---------- */
   .appbar{
-    position:sticky; top:0; z-index:20;
+    position:fixed; top:0; left:0; right:0; z-index:20;
     margin:0 calc(-16px - var(--SAFE-R)) 0 calc(-16px - var(--SAFE-L));
     padding-top:calc(var(--SAFE-T) + 0px);
     padding-right:calc(16px + var(--SAFE-R));
@@ -285,6 +285,10 @@
         var ab=document.querySelector('.actionbar');
         var abH=ab?ab.getBoundingClientRect().height:0;
         if(abH>0) document.documentElement.style.setProperty('--AB-H', abH+'px');
+        // ★ appbar 改为 fixed 后，body 需要 top padding 避开它
+        var bar2=document.querySelector('.appbar');
+        var barH=bar2?bar2.getBoundingClientRect().height:0;
+        if(barH>0) document.documentElement.style.setProperty('--AB-TOP-H', (barH+1)+'px');
         // ★ 额外诊断：appbar 的 h1 和父元素 computed style，查模糊来源
         var h1=document.querySelector('.appbar h1');
         var bar=document.querySelector('.appbar');
