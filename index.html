@@ -21,7 +21,7 @@
     --SAFE-L: env(safe-area-inset-left, 0px);
     --SAFE-R: env(safe-area-inset-right, 0px);
     --tap:44px;               /* 触屏最小点击尺寸 */
-    --bar-h:calc(64px + var(--SAFE-B));
+    --bar-h:calc(58px + var(--SAFE-B));
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{background:var(--bg)}
@@ -39,13 +39,12 @@
   /* ---------- 顶部条 ---------- */
   .appbar{
     position:sticky; top:0; z-index:20;
-    /* 延伸到 body padding 之外的安全区 */
     margin:0 calc(-16px - var(--SAFE-R)) 0 calc(-16px - var(--SAFE-L));
-    padding-top:calc(var(--SAFE-T) + 2px);
+    padding-top:calc(var(--SAFE-T) + 0px);
     padding-right:calc(16px + var(--SAFE-R));
-    padding-bottom:10px;
+    padding-bottom:6px;
     padding-left:calc(16px + var(--SAFE-L));
-    background:rgba(11,11,13,.92); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    background:var(--bg);
     border-bottom:1px solid rgba(42,42,49,.8);
   }
   .appbar-row{display:flex; align-items:center; gap:10px}
@@ -183,7 +182,7 @@
 
   /* ---------- 底部固定操作条 ---------- */
   .actionbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
-    padding:10px calc(16px + var(--SAFE-R)) calc(12px + var(--SAFE-B)) calc(16px + var(--SAFE-L));
+    padding:8px calc(16px + var(--SAFE-R)) calc(8px + var(--SAFE-B)) calc(16px + var(--SAFE-L));
     background:rgba(11,11,13,.94); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
     border-top:1px solid rgba(42,42,49,.9)}
   .actionbar-inner{max-width:560px;margin:0 auto;display:flex;gap:9px}
