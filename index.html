@@ -33,9 +33,7 @@
       padding-top:6px;
       padding-bottom:calc(6px + var(--SAFE-B));
     }
-    /* Safari PWA standalone 下 sticky 元素偶尔出现隐式模糊 ——
-       translateZ(0) 强制 GPU 直渲；filter:none 兜底清除隐式滤镜 */
-    .appbar { -webkit-transform:translateZ(0); transform:translateZ(0); filter:none; will-change:transform; }
+    /* appbar 已经是 position:fixed，不再需要 sticky 模糊绕过 hack */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{background:var(--bg)}
@@ -267,6 +265,7 @@
       document.documentElement.style.setProperty('--SAFE-T', st + 'px');
       document.documentElement.style.setProperty('--SAFE-B', sb + 'px');
     }
+    try {
     // iOS PWA standalone 首次渲染时 env(safe-area-inset-top) 可能还是 0，
     // 用 RAF 循环探测直到值稳定，再写回 CSS 变量
     var __rafCount = 0, __rafMax = 30, __lastST = -1, __stableFrames = 0;
@@ -282,15 +281,12 @@
     }
     // 延迟 50ms 让 iOS PWA 的 safe-area 值就绪
     setTimeout(__rafRefresh, 50);
+    } catch(__e){ document.getElementById('__diag').textContent = 'JS-ERR: '+__e.message; console.error(__e); }
 
-    // === 诊断面板 ===
+    // === 诊断面板 JS 更新 ===
     (function(){
-      var d=document.createElement('div');
-      d.id='__diag';
-      d.style.cssText='position:fixed;top:calc(env(safe-area-inset-top)+4px);left:4px;z-index:9999;font-size:10px;' +
-        'background:rgba(255,0,0,.8);color:#fff;padding:4px 6px;border-radius:4px;' +
-        'font-family:monospace;line-height:1.3;pointer-events:none;max-width:200px';
-      document.body.appendChild(d);
+      var d = document.getElementById('__diag'); // 直接用 HTML 里已经存在的静态 div
+      if(!d){ console.error('诊断 div 不存在'); return; }
       var __refreshCount=0;
       function upd(){
         var cs=getComputedStyle(document.documentElement);
@@ -311,15 +307,18 @@
         var h1info=h1cs?('f:'+(h1cs.filter||'none')+' o:'+(+h1cs.opacity).toFixed(2)+' sm:'+(h1cs.textShadow||'none')+' ws:'+(h1cs.webkitFontSmoothing||'?')):'';
         var barinfo=barcs?('bf:'+(barcs.backdropFilter||'none').replace('blur(','b(')+' tr:'+(barcs.transform||'none').replace('translateZ(0)','tZ(0)')):'';
         d.textContent=[
-          mode,
-          'T:'+cs.getPropertyValue('--SAFE-T').trim(),
-          'B:'+cs.getPropertyValue('--SAFE-B').trim(),
-          'ABH:'+abH.toFixed(0),
+          'MODE:'+mode,
+          'SAFE-T:'+cs.getPropertyValue('--SAFE-T').trim(),
+          'SAFE-B:'+cs.getPropertyValue('--SAFE-B').trim(),
+          'AB-H:'+abH.toFixed(0),
+          'APP-H:'+(barH||0).toFixed(0),
+          'BODY-PAD-T:'+getComputedStyle(document.body).paddingTop,
+          'BODY-PAD-B:'+getComputedStyle(document.body).paddingBottom,
           'W:'+W+' H:'+H,
-          'h1['+h1info+']',
-          'bar['+barinfo+']',
+          'h1-filter:'+h1info,
+          'bar-bf:'+barinfo,
           '#'+(__refreshCount++)
-        ].join(' ');
+        ].join('\n');
       }
       upd();
       window.addEventListener('resize',upd,{passive:true});
@@ -333,6 +332,22 @@
 </script>
 </head>
 <body>
+
+<!-- ★★★ 诊断面板：直接内联，不依赖 JS 创建，JS 挂了也能看到 ★★★
+     绝对居中 + 大红底 + 18px 大字 → 确保任何模式下都能看到 -->
+<div id="__diag" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  z-index:99999;background:#ff0000;color:#fff;font-size:18px;font-weight:700;
+  padding:16px 24px;border-radius:12px;font-family:monospace;text-align:center;
+  line-height:1.5;pointer-events:none;box-shadow:0 4px 20px rgba(255,0,0,.5);
+  max-width:320px;white-space:pre-wrap">LOADING...</div>
+
+<!-- 辅助 debug：outline 所有关键块的边界（临时） -->
+<style>
+  body{outline:2px dashed #ff3b30!important;outline-offset:-2px!important}
+  .appbar{outline:2px dashed #ffcc00!important;outline-offset:-2px!important}
+  .actionbar{outline:2px dashed #00ff00!important;outline-offset:-2px!important}
+  header[class*=appbar] + *{outline:2px solid #0a84ff!important;outline-offset:-2px!important}
+</style>
 
 <header class="appbar">
   <div class="appbar-row">
