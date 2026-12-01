@@ -32,7 +32,7 @@
     font-size:15px; line-height:1.45;
     /* 顶部留 safe-area + 一点缓冲（让第一张卡片不紧贴状态栏）
        左右 safe-area 让横屏/灵动岛时不贴边，底部 safe-area 避开 home 指示条 */
-    padding:0 calc(16px + var(--SAFE-R)) calc(var(--bar-h) + 24px) calc(16px + var(--SAFE-L));
+    padding:0 calc(16px + var(--SAFE-R)) calc(var(--bar-h) + 6px) calc(16px + var(--SAFE-L));
     overscroll-behavior-y:contain;
   }
 
@@ -41,7 +41,7 @@
     position:sticky; top:0; z-index:20;
     /* 延伸到 body padding 之外的安全区 */
     margin:0 calc(-16px - var(--SAFE-R)) 0 calc(-16px - var(--SAFE-L));
-    padding-top:calc(var(--SAFE-T) + 10px);
+    padding-top:calc(var(--SAFE-T) + 2px);
     padding-right:calc(16px + var(--SAFE-R));
     padding-bottom:10px;
     padding-left:calc(16px + var(--SAFE-L));
