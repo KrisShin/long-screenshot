@@ -23,6 +23,20 @@
     --tap:44px;               /* 触屏最小点击尺寸 */
     --bar-h:calc(58px + var(--SAFE-B));
   }
+  /* ---------- PWA standalone 模式的差异适配 ----------
+     没有浏览器 chrome，整屏都是内容区，相同绝对高度的 UI 组件视觉占比更大 */
+  @media (display-mode: standalone) {
+    :root {
+      --bar-h:calc(50px + var(--SAFE-B));
+    }
+    .actionbar {
+      padding-top:6px;
+      padding-bottom:calc(6px + var(--SAFE-B));
+    }
+    /* Safari PWA standalone 下 sticky 元素偶尔出现隐式模糊 ——
+       translateZ(0) 强制 GPU 直渲；filter:none 兜底清除隐式滤镜 */
+    .appbar { -webkit-transform:translateZ(0); transform:translateZ(0); filter:none; will-change:transform; }
+  }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{background:var(--bg)}
   html{-webkit-text-size-adjust:100%}
