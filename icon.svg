@@ -1,15 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
-  <!-- iOS 风格圆角底，用项目 accent 蓝 -->
-  <rect width="192" height="192" rx="42" fill="#0a84ff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- iOS 风格超级椭圆底 —— 与 TopUtils 主品牌同一 accent 蓝 #0a84ff，
+       但用线性渐变给 app 图标加层次感，StatViewer 是深色底、长截图用亮蓝底区分 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#5AC8FA"/>
+      <stop offset="1"   stop-color="#0A84FF"/>
+    </linearGradient>
+    <!-- 轻微内阴影，让图标从背后跳出来 -->
+    <filter id="innerShade" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14" result="blur"/>
+      <feOffset dx="0" dy="8" result="offset"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feComposite in2="SourceAlpha" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <!-- 每张截图的投影 -->
+    <filter id="sheetShadow" x="-15%" y="-20%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0A2A5F" flood-opacity="0.45"/>
+    </filter>
+  </defs>
 
-  <!-- 三张层叠的白色"截图"，错落形成拼接感（表达长图功能） -->
-  <rect x="38" y="102" width="116" height="48" rx="8" fill="#ffffff" opacity="0.75"/>
-  <rect x="38" y="68"  width="116" height="48" rx="8" fill="#ffffff" opacity="0.90"/>
-  <rect x="38" y="34"  width="116" height="48" rx="8" fill="#ffffff"/>
+  <!-- 超级椭圆底（iOS squircle，近似 512×512 圆角 ~104） -->
+  <rect width="512" height="512" rx="104" fill="url(#bg)"/>
 
-  <!-- TopUtils 品牌角标：右下角白底圆形里放一个蓝色 T -->
-  <circle cx="158" cy="158" r="16" fill="#ffffff"/>
-  <!-- T 字：横 + 竖 -->
-  <rect x="150" y="149" width="16" height="4" rx="1.5" fill="#0a84ff"/>
-  <rect x="156" y="153" width="4" height="14" rx="1.5" fill="#0a84ff"/>
+  <!-- 顶光高光（18% 宽度的白色半透明，从左上斜到右上） -->
+  <path d="M 32 120 Q 256 56 480 120 L 480 180 Q 256 116 32 180 Z" fill="#FFFFFF" opacity="0.18"/>
+
+  <!-- ========== 主体：三张错落层叠的白色截图 ==========
+       每张 230×144，圆角 14，错开 ~36px 形成"往下接"的拼接感。
+       顶部那张稍小偏左上，底部那张稍大偏右下——长图是"从短到长"的 -->
+
+  <!-- 截图 3：最底层（最靠下、最大、最右），表达"长"的延伸 -->
+  <g filter="url(#sheetShadow)">
+    <rect x="154" y="300" width="240" height="150" rx="14" fill="#FFFFFF"/>
+    <!-- 模拟截图内容：顶部状态栏 + 内容行 -->
+    <rect x="170" y="316" width="90" height="8"  rx="4" fill="#C7C7CC" opacity="0.7"/>
+    <rect x="170" y="332" width="200" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+    <rect x="170" y="352" width="170" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+    <rect x="170" y="382" width="220" height="22" rx="6" fill="#F2F2F7" opacity="0.95"/>
+    <rect x="170" y="414" width="150" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+  </g>
+
+  <!-- 截图 2：中间层 -->
+  <g filter="url(#sheetShadow)">
+    <rect x="136" y="180" width="240" height="140" rx="14" fill="#FFFFFF"/>
+    <rect x="152" y="196" width="80" height="8"  rx="4" fill="#C7C7CC" opacity="0.7"/>
+    <rect x="152" y="212" width="180" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+    <rect x="152" y="232" width="210" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+    <rect x="152" y="262" width="200" height="22" rx="6" fill="#F2F2F7" opacity="0.95"/>
+  </g>
+
+  <!-- 截图 1：最顶层（最靠上、最小、最左），表达"起点" -->
+  <g filter="url(#sheetShadow)">
+    <rect x="120" y="84"  width="220" height="126" rx="14" fill="#FFFFFF"/>
+    <rect x="136" y="100" width="70" height="8"  rx="4" fill="#C7C7CC" opacity="0.7"/>
+    <rect x="136" y="116" width="160" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+    <rect x="136" y="136" width="190" height="10" rx="5" fill="#E5E5EA" opacity="0.9"/>
+    <rect x="136" y="166" width="180" height="20" rx="6" fill="#F2F2F7" opacity="0.95"/>
+  </g>
+
+  <!-- ========== 接缝标记：三条虚线暗示"无缝拼接" ========== -->
+  <!-- 截图1→2 的接缝 -->
+  <line x1="120" y1="210" x2="340" y2="210" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.55"/>
+  <!-- 截图2→3 的接缝 -->
+  <line x1="136" y1="310" x2="376" y2="310" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.55"/>
+
+  <!-- ========== TopUtils 品牌角标：右下角圆形白底 + 蓝色 T ========== -->
+  <!-- 角标是 TopUtils 品牌视觉锚点——StatViewer 图标上也有类似的 T 标 -->
+  <circle cx="414" cy="414" r="62" fill="#FFFFFF" filter="url(#sheetShadow)"/>
+  <!-- T 字（粗体 sans-serif 造型，与 TopUtils 主品牌字重一致） -->
+  <rect x="392" y="388" width="44" height="10" rx="4" fill="#0A84FF"/>
+  <rect x="409" y="398" width="10" height="44" rx="4" fill="#0A84FF"/>
+
+  <!-- 轻微内阴影加强悬浮感 -->
+  <rect width="512" height="512" rx="104" fill="none" stroke="#0A2A5F" stroke-width="1" opacity="0.15" filter="url(#innerShade)"/>
 </svg>
