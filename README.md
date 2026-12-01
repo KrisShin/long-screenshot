@@ -4,7 +4,7 @@
 
 **在线体验：<https://screenshot.toputils.top>**
 
-用 iPhone Safari 打开即可使用；「添加到主屏幕」可当 App 用，离线也能跑。属于 [TopUtils · 顶尖工具](https://toputils.top) 工具集，代码开源在 [KrisShin/long-screenshot](https://github.com/KrisShin/long-screenshot)，欢迎体验、提 Issue 或直接改。
+用 iPhone Safari 打开即可使用；「添加到主屏幕」可当 App 用。首次完整加载后，Service Worker 会把应用壳（页面、脚本、图标）缓存下来，之后断网也能打开——图片处理本来就在本地完成，本来就不需要网络。属于 [TopUtils · 顶尖工具](https://toputils.top) 工具集，代码开源在 [KrisShin/long-screenshot](https://github.com/KrisShin/long-screenshot)，欢迎体验、提 Issue 或直接改。
 
 ## 特性
 
@@ -15,7 +15,7 @@
 - **输出可控**：宽度 720～1600、JPEG / PNG、JPEG 质量、文件大小上限（超限自动降质 / 缩宽）
 - **调错可回退**：每条接缝记住算法原始值，一键「恢复算法值」；顶部还有全局撤销（最多 60 步）和重置
 - **手机触屏友好**：可点元素 ≥ 44px，接缝一次只编辑一条，底部固定操作条
-- **纯前端 + PWA**：无后端、无上传、无构建步骤，添加到主屏幕后可离线使用
+- **纯前端 + PWA**：无后端、无上传、无构建步骤；添加到主屏幕，首次加载完成后即可离线使用
 
 ## 使用
 
@@ -49,7 +49,8 @@
 
 ### PWA 与 iOS 适配
 
-- `manifest.json` 声明 standalone + 图标（PNG 180/192/512），`sw.js` 缓存应用壳：页面与脚本 network-first 保证更新及时生效，其余资源 cache-first 支持离线
+- `manifest.json` 声明 standalone + 图标（PNG 180/192/512）；`sw.js` 在首次加载完成后把应用壳写入 Cache Storage，离线时直接命中缓存。页面与脚本走 network-first（保证更新及时生效），其余资源 cache-first
+- Service Worker 只在 HTTPS / localhost 下注册，HTTP 环境（如局域网调试）会静默跳过，此时不具备离线能力
 - 顶部条用 `position:sticky` 占据文档流，内容永远不会被它盖住（早期用 fixed + JS 量高度，首帧会算错导致首屏按钮被压）
 - **不使用 `viewport-fit=cover`**：iOS 26 会给开启 cover 的 Home Screen Web App 在状态栏下沿叠加一条约 32px 的 Liquid Glass 渐变模糊（scroll edge effect），网页侧无法关闭，标题正好会落在模糊带里
 - 底部操作条贴屏幕底，安全距离由 `--pad-b` 控制（PWA 26px、浏览器 8px）：去掉 cover 后 `env(safe-area-inset-bottom)` 恒为 0，再全额叠加会双重留白
