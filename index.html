@@ -46,7 +46,9 @@
     font-size:15px; line-height:1.45;
     /* 顶部留 safe-area + 一点缓冲（让第一张卡片不紧贴状态栏）
        左右 safe-area 让横屏/灵动岛时不贴边，底部 safe-area 避开 home 指示条 */
-    padding:0 calc(16px + var(--SAFE-R)) calc(var(--bar-h) + 6px) calc(16px + var(--SAFE-L));
+    /* --AB-H 由 JS 运行时测量 .actionbar 真实总高度写入，
+                       确保 body 底部留出的空间精确等于 actionbar + safe-area */
+    padding:0 calc(16px + var(--SAFE-R)) var(--AB-H, calc(var(--bar-h) + 4px)) calc(16px + var(--SAFE-L));
     overscroll-behavior-y:contain;
   }
 
@@ -254,6 +256,42 @@
       document.documentElement.style.setProperty('--SAFE-B', sb + 'px');
     }
     refresh();
+
+    // === 诊断面板 ===
+    (function(){
+      var d=document.createElement('div');
+      d.id='__diag';
+      d.style.cssText='position:fixed;top:4px;left:4px;z-index:9999;font-size:10px;' +
+        'background:rgba(255,0,0,.8);color:#fff;padding:4px 6px;border-radius:4px;' +
+        'font-family:monospace;line-height:1.3;pointer-events:none;max-width:200px';
+      document.body.appendChild(d);
+      var __refreshCount=0;
+      function upd(){
+        var cs=getComputedStyle(document.documentElement);
+        var mode=matchMedia('(display-mode: standalone)').matches?'PWA':'BROWSER';
+        var W=window.innerWidth,H=window.innerHeight;
+        var ab=document.querySelector('.actionbar');
+        var abH=ab?ab.getBoundingClientRect().height:0;
+        // ★ 核心：运行时测量 actionbar 真实总高度（含 safe-area bottom padding）
+        // 把它设为 --AB-H，body padding-bottom 直接用这个值
+        if(abH>0) document.documentElement.style.setProperty('--AB-H', abH+'px');
+        d.textContent=[
+          mode,
+          'T:'+cs.getPropertyValue('--SAFE-T').trim(),
+          'B:'+cs.getPropertyValue('--SAFE-B').trim(),
+          'L:'+cs.getPropertyValue('--SAFE-L').trim(),
+          'R:'+cs.getPropertyValue('--SAFE-R').trim(),
+          'envT:'+probe.style.height,
+          'envB:'+probeB.style.height,
+          'ABH:'+abH.toFixed(0),
+          'W:'+W+' H:'+H,
+          '#'+(__refreshCount++)
+        ].join(' ');
+      }
+      upd();
+      window.addEventListener('resize',upd,{passive:true});
+      window.addEventListener('orientationchange',upd,{passive:true});
+    })();
     window.addEventListener('resize', refresh, {passive:true});
     window.addEventListener('orientationchange', refresh, {passive:true});
     // PWA 从后台切回前台时可能触发横屏切换
