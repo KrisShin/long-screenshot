@@ -10,7 +10,24 @@
 <!-- black 而非 black-translucent：iOS 26 全屏穿透时状态栏玻璃会折射/虚化紧贴其下的标题 -->
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0b0b0d">
-<title>长图拼接</title>
+<title>长图拼接 · iPhone 截图拼接工具 | TopUtils</title>
+<meta name="description" content="纯前端的 iPhone 长截图拼接工具：自动识别相邻截图的衔接，裁掉重复的输入框与底栏，拼成一张完整长图。图片只在浏览器本地处理，不上传、无统计，可添加到主屏幕离线使用。">
+<meta name="keywords" content="长截图,长图拼接,截图拼接,iPhone 长截图,滚动截图,聊天记录拼接,PWA,在线工具,免费">
+<meta name="author" content="TopUtils">
+<link rel="canonical" href="https://screenshot.toputils.top/">
+<meta name="robots" content="index, follow">
+<!-- Open Graph / 社交分享与 AI 摘要 -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TopUtils · 顶尖工具">
+<meta property="og:title" content="长图拼接 · iPhone 截图拼接工具">
+<meta property="og:description" content="自动识别截图衔接、裁掉重复底栏，把多张滚动截图拼成一张长图。纯前端本地处理，不上传、无统计。">
+<meta property="og:url" content="https://screenshot.toputils.top/">
+<meta property="og:image" content="https://screenshot.toputils.top/icon-512.png">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="长图拼接 · iPhone 截图拼接工具">
+<meta name="twitter:description" content="纯前端长截图拼接：自动识别衔接、裁掉重复底栏，本地处理不上传。">
+<meta name="twitter:image" content="https://screenshot.toputils.top/icon-512.png">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <!-- iOS 不支持 SVG 的 apple-touch-icon，必须给 PNG，否则主屏图标只会是页面截图 -->
@@ -261,9 +278,12 @@
   .brand-link:hover{color:var(--accent)}
   .brand-link:active{color:#fff}
   .brand-name{font-size:13px;font-weight:700;color:var(--text)}
+  .brand-meta{margin-top:4px;display:flex;justify-content:center;align-items:center;
+    gap:6px;font-size:11px;color:#6c6c76}
+  .brand-dot{color:var(--border)}
   /* 版本号 = 日期(YYMMDD) + 当天 main 分支第 N 次提交（发布时写死，见文件底部注释） */
-  .brand-ver{margin-top:3px;font-size:11px;color:#6c6c76;
-    font-variant-numeric:tabular-nums;letter-spacing:.3px}
+  .brand-ver{font-size:11px;color:#6c6c76;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+  .brand-note{margin:5px 0 0;font-size:11px;color:#6c6c76;line-height:1.5}
 </style>
 
 <script>
@@ -359,6 +379,25 @@
       if (++n < 20) requestAnimationFrame(poll);
     })();
   })();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "长图拼接",
+  "alternateName": "Long Screenshot",
+  "url": "https://screenshot.toputils.top/",
+  "description": "纯前端的 iPhone 长截图拼接工具：自动识别相邻截图的衔接、裁掉重复的输入框与底栏，拼成一张完整长图。图片只在浏览器本地处理，不上传。",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Web",
+  "browserRequirements": "需要支持 Canvas 的现代浏览器（iOS Safari 15+、Android Chrome）",
+  "inLanguage": "zh-CN",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+  "author": { "@type": "Organization", "name": "TopUtils", "url": "https://toputils.top" },
+  "codeRepository": "https://github.com/KrisShin/long-screenshot",
+  "license": "https://github.com/KrisShin/long-screenshot/blob/main/LICENSE"
+}
 </script>
 </head>
 <body>
@@ -558,9 +597,14 @@
 </div>
 <div class="brand-bar">
   <a class="brand-link brand-name" href="https://toputils.top" target="_blank" rel="noopener">TopUtils · 顶尖工具</a>
-  <!-- 版本号规则：v + 日期(YYMMDD) + 当天 main 分支第 N 次提交。
-       发布前执行 git log --since=<当天日期> --oneline | wc -l（含本次提交）取 N。 -->
-  <div class="brand-ver">v261201.21</div>
+  <div class="brand-meta">
+    <a class="brand-link" href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener">GitHub 开源</a>
+    <span class="brand-dot">·</span>
+    <!-- 版本号规则：v + 日期(YYMMDD) + 当天 main 分支第 N 次提交。
+         发布前执行 git log --since=<当天日期> --oneline | wc -l（含本次提交）取 N。 -->
+    <span class="brand-ver">v261201.22</span>
+  </div>
+  <p class="brand-note">纯静态前端 · Canvas 本地拼接 · 图片不上传、无统计</p>
 </div>
 
 <script src="core.js"></script>

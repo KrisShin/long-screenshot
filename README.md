@@ -140,6 +140,9 @@ ALGORITHM.md    算法规格、参数与真机实测记录
 tests/          核心算法 Node 回归测试
 sw.js           Service Worker（离线缓存）
 manifest.json   PWA 配置
+llms.txt        站点说明（供大模型 / 生成式搜索读取的结构化摘要）
+robots.txt      爬虫规则，指向 sitemap
+sitemap.xml     站点地图
 icon.svg        图标源文件
 icon-180/192/512.png  PWA / 主屏图标（由 icon.svg 栅格化而来）
 ```

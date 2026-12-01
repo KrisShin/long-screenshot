@@ -1,0 +1,8 @@
+# https://screenshot.toputils.top
+User-agent: *
+Allow: /
+
+# 站点说明（供大模型 / 生成式搜索读取）
+# https://screenshot.toputils.top/llms.txt
+
+Sitemap: https://screenshot.toputils.top/sitemap.xml
