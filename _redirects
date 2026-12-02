@@ -1,0 +1,5 @@
+# 旧介绍页路径重定向到独立介绍站
+/intro/*  https://jietu-intro.toputils.top/:splat  301
+/en/intro/*  https://jietu-intro.toputils.top/en/:splat  301
+/intro  https://jietu-intro.toputils.top/  301
+/en/intro  https://jietu-intro.toputils.top/en/  301

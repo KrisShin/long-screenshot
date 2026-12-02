@@ -9,7 +9,7 @@
 
 把多张 iPhone 滚动截图自动拼接成一张完整长图：自动识别相邻两张的衔接、去掉重复内容和被遮挡的底栏，全程在浏览器本地完成，不上传任何图片。
 
-**在线体验：<https://screenshot.toputils.top>**
+**在线体验：<https://jietu.toputils.top>**
 
 用 iPhone Safari 打开即可使用；「添加到主屏幕」可当 App 用。首次完整加载后，Service Worker 会把应用壳（页面、脚本、图标）缓存下来，之后断网也能打开——图片处理本来就在本地完成，本来就不需要网络。代码开源在 [KrisShin/long-screenshot](https://github.com/KrisShin/long-screenshot)，欢迎体验、提 Issue 或直接改。
 
@@ -111,7 +111,7 @@
 
 ## 部署（Cloudflare Pages）
 
-本项目目前部署在 Cloudflare Pages，地址 <https://screenshot.toputils.top>（`*.pages.dev` 为默认域名，自定义域名在 Cloudflare 侧配置）。
+本项目目前部署在 Cloudflare Pages，地址 <https://jietu.toputils.top>（`*.pages.dev` 为默认域名，自定义域名在 Cloudflare 侧配置）。
 
 自己部署一份：
 

@@ -1,5 +1,5 @@
 /* Service Worker：缓存应用壳，离线可用；核心脚本 network-first 保证更新及时生效 */
-const CACHE = 'longshot-v28';
+const CACHE = 'longshot-v29';
 const ASSETS = [
   './',
   './index.html',
@@ -11,13 +11,9 @@ const ASSETS = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
-  './intro/',
-  './intro/index.html',
   './en/',
   './en/index.html',
   './en/manifest.json',
-  './en/intro/',
-  './en/intro/index.html',
   './brand/toputils-mark.png',
   './brand/logo.png',
   './favicon.ico',
@@ -43,9 +39,6 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-
-  // 介绍页不拦截：放行给网络，避免 SW 干扰静态页的更新
-  if (url.pathname.startsWith('/intro/') || url.pathname.startsWith('/en/intro/')) return;
 
   // 核心脚本/页面：先网络后缓存，保证新版本部署后能及时更新
   if (/\.(js|html)$/.test(url.pathname) || url.pathname === '/' || url.pathname === '/en/') {

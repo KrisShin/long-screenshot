@@ -2,8 +2,8 @@
 
 > 纯前端的 iPhone 长截图拼接工具：把多张滚动截图自动拼接成一张完整长图——自动识别相邻截图的衔接、裁掉重复的输入框与底栏。所有处理在浏览器本地完成，图片不上传、无统计、无第三方脚本。
 
-- 在线使用：https://screenshot.toputils.top/
-- 介绍页：https://screenshot.toputils.top/intro/
+- 在线使用：https://jietu.toputils.top/
+- 介绍页：https://jietu-intro.toputils.top/
 - 开源仓库：https://github.com/KrisShin/long-screenshot
 - 许可：MIT
 

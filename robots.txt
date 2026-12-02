@@ -1,122 +1,94 @@
 # 接图 · TopUtils
-# https://screenshot.toputils.top
-# 面向大模型与 AI 检索的站点说明：https://screenshot.toputils.top/llms.txt
+# https://jietu.toputils.top
+# 面向大模型与 AI 检索的站点说明：https://jietu.toputils.top/llms.txt
 # 抓取策略：全部允许，仅排除非公开路径。
 
 User-agent: *
 Allow: /
-Disallow: /intro/404.html
 
 # ── 搜索引擎 ──────────────────────────────────────────
 User-agent: Googlebot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Googlebot-Image
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Bingbot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: BingPreview
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Baiduspider
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Baiduspider-render
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Sogou web spider
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: 360Spider
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: YisouSpider
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: DuckDuckBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: YandexBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Applebot
 Allow: /
-Disallow: /intro/404.html
 
 # ── 大模型训练与检索 ──────────────────────────────────
 User-agent: GPTBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: OAI-SearchBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: ChatGPT-User
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: ClaudeBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Claude-Web
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: anthropic-ai
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: PerplexityBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Perplexity-User
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Google-Extended
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Applebot-Extended
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: CCBot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Amazonbot
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: meta-externalagent
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Bytespider
 Allow: /
-Disallow: /intro/404.html
 
 User-agent: Yeti
 Allow: /
-Disallow: /intro/404.html
 
 # 未列出的其他 AI / 搜索抓取器由 User-agent: * 覆盖（同样全部允许）。
 
-Sitemap: https://screenshot.toputils.top/sitemap.xml
+Sitemap: https://jietu.toputils.top/sitemap.xml
