@@ -1,8 +1,9 @@
 {
-  "name": "接图 · TopUtils",
-  "short_name": "接图",
+  "name": "接图 · iPhone 截图拼接工具 | TopUtils",
+  "short_name": "接图 · iPhone 截图拼接工具",
+  "id": "/",
   "description": "TopUtils 工具集 · 纯本地、零上传，把多张截图拼成一张长图",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b0b0d",
@@ -11,19 +12,19 @@
   "dir": "ltr",
   "icons": [
     {
-      "src": "icon-192.png",
+      "src": "icon-192.png?v=3",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "icon.svg",
+      "src": "icon.svg?v=3",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
