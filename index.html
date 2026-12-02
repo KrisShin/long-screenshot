@@ -10,26 +10,31 @@
 <!-- black 而非 black-translucent：iOS 26 全屏穿透时状态栏玻璃会折射/虚化紧贴其下的标题 -->
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0b0b0d">
-<title>长图拼接 · iPhone 截图拼接工具 | TopUtils</title>
+<title>接图 · iPhone 截图拼接工具 | TopUtils</title>
 <meta name="description" content="纯前端的 iPhone 长截图拼接工具：自动识别相邻截图的衔接，裁掉重复的输入框与底栏，拼成一张完整长图。图片只在浏览器本地处理，不上传、无统计，可添加到主屏幕离线使用。">
-<meta name="keywords" content="长截图,长图拼接,截图拼接,iPhone 长截图,滚动截图,聊天记录拼接,PWA,在线工具,免费">
+<meta name="keywords" content="长截图,接图,截图拼接,iPhone 长截图,滚动截图,聊天记录拼接,PWA,在线工具,免费">
 <meta name="author" content="TopUtils">
 <link rel="canonical" href="https://screenshot.toputils.top/">
+<link rel="alternate" hreflang="zh-CN" href="https://screenshot.toputils.top/">
+<link rel="alternate" hreflang="en" href="https://screenshot.toputils.top/en/">
+<link rel="alternate" hreflang="x-default" href="https://screenshot.toputils.top/">
 <meta name="robots" content="index, follow">
 <!-- Open Graph / 社交分享与 AI 摘要 -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TopUtils · 顶尖工具">
-<meta property="og:title" content="长图拼接 · iPhone 截图拼接工具">
+<meta property="og:title" content="接图 · iPhone 截图拼接工具">
 <meta property="og:description" content="自动识别截图衔接、裁掉重复底栏，把多张滚动截图拼成一张长图。纯前端本地处理，不上传、无统计。">
 <meta property="og:url" content="https://screenshot.toputils.top/">
 <meta property="og:image" content="https://screenshot.toputils.top/icon-512.png">
 <meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="长图拼接 · iPhone 截图拼接工具">
+<meta name="twitter:title" content="接图 · iPhone 截图拼接工具">
 <meta name="twitter:description" content="纯前端长截图拼接：自动识别衔接、裁掉重复底栏，本地处理不上传。">
 <meta name="twitter:image" content="https://screenshot.toputils.top/icon-512.png">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <!-- iOS 不支持 SVG 的 apple-touch-icon，必须给 PNG，否则主屏图标只会是页面截图 -->
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -284,6 +289,17 @@
   /* 版本号 = 日期(YYMMDD) + 当天 main 分支第 N 次提交（发布时写死，见文件底部注释） */
   .brand-ver{font-size:11px;color:#6c6c76;font-variant-numeric:tabular-nums;letter-spacing:.3px}
   .brand-note{margin:5px 0 0;font-size:11px;color:#6c6c76;line-height:1.5}
+  /* 兄弟产品列表（Logo + 一句话） */
+  .sister{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-width:380px;margin-left:auto;margin-right:auto}
+  .sister-label{font-size:11px;color:#6c6c76;text-align:center;margin-bottom:2px}
+  .sister-item{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--sub);
+    background:var(--card2);border:1px solid var(--border);border-radius:11px;
+    padding:8px 11px;text-align:left;transition:border-color .15s}
+  .sister-item:hover{border-color:var(--accent)}
+  .sister-item img{width:30px;height:30px;border-radius:7px;flex:none;display:block}
+  .sister-txt{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .sister-txt b{font-size:13px;font-weight:650;color:var(--text);line-height:1.3}
+  .sister-tag{font-size:11px;color:var(--sub);line-height:1.45}
 </style>
 
 <script>
@@ -384,8 +400,8 @@
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "长图拼接",
-  "alternateName": "Long Screenshot",
+  "name": "接图",
+  "alternateName": "Stitch",
   "url": "https://screenshot.toputils.top/",
   "description": "纯前端的 iPhone 长截图拼接工具：自动识别相邻截图的衔接、裁掉重复的输入框与底栏，拼成一张完整长图。图片只在浏览器本地处理，不上传。",
   "applicationCategory": "UtilitiesApplication",
@@ -394,7 +410,7 @@
   "inLanguage": "zh-CN",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
-  "author": { "@type": "Organization", "name": "TopUtils", "url": "https://toputils.top" },
+  "publisher": { "@type": "Organization", "name": "TopUtils", "url": "https://toputils.top/" },
   "codeRepository": "https://github.com/KrisShin/long-screenshot",
   "license": "https://github.com/KrisShin/long-screenshot/blob/main/LICENSE"
 }
@@ -422,28 +438,28 @@
 
 <header class="appbar">
   <div class="appbar-row">
-    <img class="appbar-logo" src="icon.svg" alt="" aria-hidden="true">
+    <img class="appbar-logo" src="brand/logo.png" alt="" aria-hidden="true">
     <div class="appbar-txt">
-      <h1>长图拼接</h1>
-      <p class="subtitle">逐对检测衔接 · 纯本地处理</p>
+      <h1 data-i18n="app_name">接图</h1>
+      <p class="subtitle" data-i18n="subtitle">逐对检测衔接 · 纯本地处理</p>
     </div>
     <div class="appbar-actions">
-      <button class="icon-btn" id="undoBtn" disabled>撤销</button>
-      <button class="icon-btn" id="resetBtn">重置</button>
+      <button class="icon-btn" id="undoBtn" disabled data-i18n="undo">撤销</button>
+      <button class="icon-btn" id="resetBtn" data-i18n="reset">重置</button>
     </div>
   </div>
 </header>
 
 <!-- ① 添加截图 -->
 <div class="card" id="pickCard">
-  <button class="add-btn" id="pickBtn">＋ 添加截图</button>
+  <button class="add-btn" id="pickBtn" data-i18n="add_screenshots">＋ 添加截图</button>
   <input type="file" id="fileInput" accept="image/*" multiple hidden>
 </div>
 
 <!-- ② 顺序 -->
 <div class="card" id="orderCard" hidden>
   <div class="card-title">
-    <span>顺序</span>
+    <span data-i18n="order">顺序</span>
     <span class="aside" id="orderAside"></span>
   </div>
   <div id="list"></div>
@@ -451,89 +467,89 @@
 
 <!-- ③ 衔接 -->
 <div class="card" id="detectCard" hidden>
-  <div class="card-title"><span>衔接</span><span class="aside" id="seamAside"></span></div>
+  <div class="card-title"><span data-i18n="seams">衔接</span><span class="aside" id="seamAside"></span></div>
   <div class="btn-row">
-    <button class="btn accent" id="autoBtn">重新检测</button>
-    <button class="btn" id="orderBtn">按时间重排</button>
+    <button class="btn accent" id="autoBtn" data-i18n="redetect">重新检测</button>
+    <button class="btn" id="orderBtn" data-i18n="resort">按时间重排</button>
   </div>
   <div id="pairList"></div>
 
   <!-- 一次只编辑一条接缝：避免滚动时误触多个滑块 -->
   <div class="editor" id="seamEditor" hidden>
     <div class="editor-head">
-      <span class="editor-title" id="seamPreviewTitle">接缝</span>
+      <span class="editor-title" id="seamPreviewTitle" data-i18n="seam">接缝</span>
       <span class="aside" id="seamMode"></span>
     </div>
     <canvas id="seamPreviewCanvas"></canvas>
     <div class="ov-row">
-      <button class="step-btn" id="ovMinus" aria-label="减少重叠">−</button>
+      <button class="step-btn" id="ovMinus" aria-label="减少重叠" data-i18n="decrease_overlap" data-i18n-attr="aria-label">−</button>
       <input type="range" id="ovRange" min="0" max="100" step="1">
-      <button class="step-btn" id="ovPlus" aria-label="增加重叠">＋</button>
+      <button class="step-btn" id="ovPlus" aria-label="增加重叠" data-i18n="increase_overlap" data-i18n-attr="aria-label">＋</button>
     </div>
     <div class="ov-row" style="margin-top:8px">
       <span class="ov-val" id="ovVal">0px</span>
     </div>
     <div class="editor-foot">
-      <button class="dir-btn" id="dirUnder">上盖下</button>
-      <button class="dir-btn" id="dirOver">下盖上</button>
-      <button class="restore" id="restoreSeam">恢复算法值</button>
+      <button class="dir-btn" id="dirUnder" data-i18n="dir_under">上盖下</button>
+      <button class="dir-btn" id="dirOver" data-i18n="dir_over">下盖上</button>
+      <button class="restore" id="restoreSeam" data-i18n="restore_algo">恢复算法值</button>
     </div>
     <div class="editor-foot" style="margin-top:8px">
-      <span class="opt-sub" style="flex:1;margin:0">上图底栏（输入框/工具栏）</span>
+      <span class="opt-sub" style="flex:1;margin:0" data-i18n="upper_bottom_bar">上图底栏（输入框/工具栏）</span>
       <button class="step-btn" id="cbMinus" style="width:var(--tap);height:var(--tap);font-size:18px"
-        aria-label="减少底栏">−</button>
+        aria-label="减少底栏" data-i18n="decrease_bottom_bar" data-i18n-attr="aria-label">−</button>
       <span class="ov-val" id="cbVal" style="min-width:52px;text-align:center">0px</span>
       <button class="step-btn" id="cbPlus" style="width:var(--tap);height:var(--tap);font-size:18px"
-        aria-label="增加底栏">＋</button>
+        aria-label="增加底栏" data-i18n="increase_bottom_bar" data-i18n-attr="aria-label">＋</button>
     </div>
   </div>
 </div>
 
 <!-- ④ 输出 -->
 <div class="card" id="limitCard" hidden>
-  <div class="card-title"><span>输出</span></div>
+  <div class="card-title"><span data-i18n="output">输出</span></div>
   <div class="opt">
     <div>
-      <div class="opt-label">清晰度</div>
-      <div class="opt-sub" id="resHint">按设备上限自动</div>
+      <div class="opt-label" data-i18n="width">清晰度</div>
+      <div class="opt-sub" id="resHint" data-i18n="width_hint">按设备上限自动</div>
     </div>
     <select id="widthSel">
-      <option value="1600">超清 1600</option>
-      <option value="1440">高清 1440</option>
-      <option value="1206" selected>原图 1206</option>
+      <option value="1600" data-i18n="res_1600">超清 1600</option>
+      <option value="1440" data-i18n="res_1440">高清 1440</option>
+      <option value="1206" selected data-i18n="res_1206">原图 1206</option>
       <option value="1080">1080</option>
-      <option value="720">720（省流）</option>
+      <option value="720" data-i18n="res_720">720（省流）</option>
     </select>
   </div>
   <div class="opt">
     <div>
-      <div class="opt-label">格式</div>
-      <div class="opt-sub">PNG 无损但体积大</div>
+      <div class="opt-label" data-i18n="format">格式</div>
+      <div class="opt-sub" data-i18n="format_hint">PNG 无损但体积大</div>
     </div>
     <select id="formatSel">
       <option value="jpeg" selected>JPEG</option>
-      <option value="png">PNG（无损）</option>
+      <option value="png" data-i18n="fmt_png">PNG（无损）</option>
     </select>
   </div>
   <div class="opt">
     <div>
-      <div class="opt-label">JPEG 质量</div>
-      <div class="opt-sub">PNG 时忽略</div>
+      <div class="opt-label" data-i18n="quality">JPEG 质量</div>
+      <div class="opt-sub" data-i18n="quality_hint">PNG 时忽略</div>
     </div>
     <select id="qualitySel">
-      <option value="0.95">极高 0.95</option>
-      <option value="0.92" selected>高 0.92</option>
-      <option value="0.85">中 0.85</option>
-      <option value="0.75">低 0.75</option>
+      <option value="0.95" data-i18n="q_high">极高 0.95</option>
+      <option value="0.92" selected data-i18n="q_med">高 0.92</option>
+      <option value="0.85" data-i18n="q_low">中 0.85</option>
+      <option value="0.75" data-i18n="q_min">低 0.75</option>
     </select>
   </div>
   <div class="opt">
     <div>
-      <div class="opt-label">大小上限</div>
-      <div class="opt-sub">超出自动降质 / 缩宽</div>
+      <div class="opt-label" data-i18n="size_limit">大小上限</div>
+      <div class="opt-sub" data-i18n="size_hint">超出自动降质 / 缩宽</div>
     </div>
     <select id="sizeSel">
-      <option value="0" selected>不限</option>
+      <option value="0" selected data-i18n="unlimited">不限</option>
       <option value="20">20 MB</option>
       <option value="8">8 MB</option>
       <option value="5">5 MB</option>
@@ -541,8 +557,8 @@
   </div>
   <div class="opt">
     <div>
-      <div class="opt-label">间距</div>
-      <div class="opt-sub">两图之间的白边（px）</div>
+      <div class="opt-label" data-i18n="gap">间距</div>
+      <div class="opt-sub" data-i18n="gap_hint">两图之间的白边（px）</div>
     </div>
     <input type="number" id="gapInput" value="0" min="0" max="100" class="num"
       inputmode="numeric">
@@ -551,14 +567,14 @@
 
 <!-- ⑤ 结果 -->
 <div class="card" id="resultCard" hidden>
-  <div class="card-title"><span>结果</span><span class="aside" id="resultAside"></span></div>
+  <div class="card-title"><span data-i18n="result">结果</span><span class="aside" id="resultAside"></span></div>
   <div class="result-thumb" id="resultThumb" role="button" tabindex="0">
-    <img id="resultImg" alt="拼接结果">
-    <span class="thumb-hint">点击看大图</span>
+    <img id="resultImg" alt="拼接结果" data-i18n="result_alt" data-i18n-attr="alt">
+    <span class="thumb-hint" data-i18n="tap_to_zoom">点击看大图</span>
   </div>
   <div class="meta" id="resultMeta"></div>
   <div class="warn-line" id="resultWarn" hidden></div>
-  <p class="hint">点「保存到相册」后选「存储图像」即可存进照片 App；也可以长按大图直接存。</p>
+  <p class="hint" data-i18n="save_hint">点「保存到相册」后选「存储图像」即可存进照片 App；也可以长按大图直接存。</p>
 </div>
 
 <!-- 底部固定操作条 -->
@@ -567,11 +583,11 @@
     <div style="flex:1;min-width:0">
       <div class="progress" id="progress">
         <div class="pbar"><i id="bar"></i></div>
-        <div class="ptxt" id="progressTxt">处理中…</div>
+        <div class="ptxt" id="progressTxt" data-i18n="processing_default">处理中…</div>
       </div>
       <div class="btn-row">
-        <button class="btn secondary" id="saveBtn" type="button" disabled>保存到相册</button>
-        <button class="btn primary" id="genBtn" type="button" disabled>生成长图</button>
+        <button class="btn secondary" id="saveBtn" type="button" disabled data-i18n="save_album">保存到相册</button>
+        <button class="btn primary" id="genBtn" type="button" disabled data-i18n="generate">生成长图</button>
       </div>
     </div>
   </div>
@@ -581,33 +597,60 @@
 <div class="viewer" id="viewer" hidden>
   <div class="viewer-bar">
     <span id="viewerInfo"></span>
-    <button class="viewer-close" id="viewerClose">完成</button>
+    <button class="viewer-close" id="viewerClose" data-i18n="close_viewer">完成</button>
   </div>
   <div class="viewer-body" id="viewerBody">
-    <img id="viewerImg" alt="长图预览">
+    <img id="viewerImg" alt="长图预览" data-i18n="viewer_alt" data-i18n-attr="alt">
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <!-- TopUtils 品牌归属 -->
-<div class="tip">
+<div class="tip" data-i18n="usage_tip" data-i18n-html>
   <b>用法：</b>添加截图 → 自动按时间排序 → 自动检测衔接 → 生成长图。<br>
   哪条接缝看着不对，点它单独调；调坏了点「恢复算法值」或顶部「重置」。
 </div>
 <div class="brand-bar">
-  <a class="brand-link brand-name" href="https://toputils.top" target="_blank" rel="noopener">TopUtils · 顶尖工具</a>
+  <a class="brand-link brand-name" href="https://toputils.top" target="_blank" rel="noopener" style="display:inline-flex;flex-direction:column;align-items:center;gap:6px;border-bottom:0">
+    <img src="/brand/logo.png" alt="接图" width="48" height="48" style="display:block">
+    <span data-i18n="brand_name">接图 · TopUtils</span>
+  </a>
   <div class="brand-meta">
-    <a class="brand-link" href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener">GitHub 开源</a>
+    <a class="brand-link" href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener" data-i18n="github_open">GitHub 开源</a>
+    <span class="brand-dot">·</span>
+    <a class="brand-link" href="https://github.com/KrisShin" target="_blank" rel="noopener" data-i18n="author_kris">作者 Kris</a>
+    <span class="brand-dot">·</span>
+    <a class="brand-link" href="/intro/" data-i18n="about_tool">了解这个工具</a>
+    <span class="brand-dot">·</span>
+    <a class="brand-link" href="/en/" data-i18n="lang_switch">English</a>
     <span class="brand-dot">·</span>
     <!-- 版本号规则：v + 日期(YYMMDD) + 当天 main 分支第 N 次提交。
          发布前执行 git log --since=<当天日期> --oneline | wc -l（含本次提交）取 N。 -->
     <span class="brand-ver">v261201.22</span>
   </div>
-  <p class="brand-note">纯静态前端 · Canvas 本地拼接 · 图片不上传、无统计</p>
+  <p class="brand-note">
+    <span data-i18n="brand_note">纯静态前端 · Canvas 本地拼接 · 图片不上传、无统计</span>
+  </p>
+  <div class="sister">
+    <div class="sister-label" data-i18n="sister_tools">兄弟产品</div>
+    <a class="sister-item" href="https://bead.toputils.top" target="_blank" rel="noopener">
+      <img src="/brand/bead.png" alt="" width="30" height="30">
+      <span class="sister-txt"><b>Bead</b><span class="sister-tag">悬停即译，多语言并排联动。</span></span>
+    </a>
+    <a class="sister-item" href="https://statviewer.toputils.top" target="_blank" rel="noopener">
+      <img src="/brand/statviewer.png" alt="" width="30" height="30">
+      <span class="sister-txt"><b>StatViewer</b><span class="sister-tag">轻量、实时的 Windows 硬件与性能监视器。</span></span>
+    </a>
+    <a class="sister-item" href="https://pulseroom.toputils.top/" target="_blank" rel="noopener">
+      <img src="/brand/pulse.png" alt="" width="30" height="30">
+      <span class="sister-txt"><b>闪聚魔盒</b><span class="sister-tag">微信小程序里的聚会互动工具箱。</span></span>
+    </a>
+  </div>
 </div>
 
 <script src="core.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,12 +1,14 @@
 {
-  "name": "长图拼接 · TopUtils",
-  "short_name": "长图拼接",
+  "name": "接图 · TopUtils",
+  "short_name": "接图",
   "description": "TopUtils 工具集 · 纯本地、零上传，把多张截图拼成一张长图",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b0b0d",
   "theme_color": "#0b0b0d",
+  "lang": "zh-CN",
+  "dir": "ltr",
   "icons": [
     {
       "src": "icon-192.png",

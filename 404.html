@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0d">
+<title>页面不存在 | TopUtils</title>
+<style>
+  :root{--bg:#0b0b0d;--card:#16161a;--text:#f2f2f5;--sub:#8e8e98;--accent:#0a84ff;--border:#2a2a31}
+  *{box-sizing:border-box}
+  html,body{background:var(--bg)}
+  body{margin:0;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+    font-size:15px;line-height:1.6;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    padding:24px}
+  main{max-width:520px;width:100%;text-align:center}
+  .code{font-size:72px;font-weight:800;color:var(--accent);letter-spacing:4px;font-variant-numeric:tabular-nums}
+  h1{font-size:22px;margin:8px 0 6px}
+  p{color:var(--sub);margin:0 0 26px;font-size:14px}
+  .btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;
+    border-radius:11px;font-size:15px;font-weight:600;text-decoration:none;font-family:inherit}
+  a.btn.accent{background:var(--accent);color:#fff}
+  a.btn.plain{background:var(--card);color:var(--text);border:1px solid var(--border)}
+  .brand{margin-top:30px;font-size:12px;color:var(--sub)}
+  .brand a{color:var(--sub);text-decoration:none;border-bottom:1px dotted var(--border)}
+  .brand a:hover{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <div class="code">404</div>
+  <h1 data-i18n="nf_title">页面不存在</h1>
+  <p data-i18n="nf_hint">你访问的页面可能已被移动或删除。</p>
+  <div class="btns">
+    <a class="btn accent" href="/" data-i18n="nf_tool">回工具</a>
+    <a class="btn plain" href="https://toputils.top" data-i18n="nf_home">回主站</a>
+  </div>
+  <div class="brand"><a href="https://toputils.top">TopUtils · 顶尖工具</a></div>
+</main>
+<script>
+(function () {
+  var en = /^\/(en\/|en$)/.test(location.pathname);
+  var m = {
+    nf_title: ['页面不存在', 'Page not found'],
+    nf_hint: ['你访问的页面可能已被移动或删除。', 'The page you were looking for may have moved or been removed.'],
+    nf_tool: ['回工具', 'Back to tool'],
+    nf_home: ['回主站', 'Back to TopUtils']
+  };
+  if (en) {
+    document.documentElement.lang = 'en';
+    document.title = 'Page not found | TopUtils';
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (m[k]) el.textContent = m[k][1];
+    });
+    var tool = document.querySelector('a[data-i18n="nf_tool"]');
+    if (tool) tool.href = '/en/';
+    var brand = document.querySelector('.brand a');
+    if (brand) brand.textContent = 'TopUtils';
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 /**
- * 长图拼接 v12
+ * 接图 v12
  *
  * 核心算法在 core.js（无 DOM 依赖，node 可测），规格见 ALGORITHM.md。
  *
@@ -106,7 +106,7 @@ function undo() {
   });
   renderPairs(false);
   els.undo.disabled = !history.length;
-  toast('已撤销');
+  toast(t('undo_done'));
 }
 
 /* ================= 排序 ================= */
@@ -135,7 +135,7 @@ els.file.onchange = async e => {
   const files = [...(e.target.files || [])].filter(f => f.type.startsWith('image/'));
   if (!files.length) return;
   els.pick.disabled = true;
-  els.pick.textContent = `读取中… 0/${files.length}`;
+  els.pick.textContent = t('reading', { n: 0, total: files.length });
   let done = 0;
   for (const f of files) {
     const url = URL.createObjectURL(f);
@@ -161,13 +161,13 @@ els.file.onchange = async e => {
     } catch (err) {
       console.warn('decode failed', f.name, err);
       URL.revokeObjectURL(url);
-      toast(`无法读取 ${f.name}`);
+      toast(t('read_fail', { name: f.name }));
     }
     done++;
-    els.pick.textContent = `读取中… ${done}/${files.length}`;
+    els.pick.textContent = t('reading', { n: done, total: files.length });
   }
   els.pick.disabled = false;
-  els.pick.textContent = '＋ 添加截图';
+  els.pick.textContent = t('add_screenshots');
   e.target.value = '';
   history = [];
   els.undo.disabled = true;
@@ -179,7 +179,7 @@ els.file.onchange = async e => {
   await detectAll(true);
   renderPairs(reordered);
   if (selectedSeam >= items.length) selectedSeam = Math.max(1, items.length - 1);
-  toast(`已添加 ${files.length} 张`);
+  toast(t('added', { n: files.length }));
 };
 
 function showSections() {
@@ -188,7 +188,7 @@ function showSections() {
   els.detectCard.hidden = items.length < 2;
   els.limitCard.hidden = !has;
   els.gen.disabled = items.length < 2;
-  els.orderAside.textContent = has ? `${items.length} 张` : '';
+  els.orderAside.textContent = has ? t('n_images', { n: items.length }) : '';
 }
 
 /* ================= 顺序列表 ================= */
@@ -202,7 +202,7 @@ function renderList() {
     const info = document.createElement('div');
     info.className = 'info';
     const t = it.file.lastModified
-      ? new Date(it.file.lastModified).toLocaleTimeString('zh-CN', { hour12: false }) : '';
+      ? new Date(it.file.lastModified).toLocaleTimeString(t('locale'), { hour12: false }) : '';
     info.innerHTML = `<div class="name">${i + 1}. ${esc(it.file.name)}</div>
       <div class="dim">${it.w} × ${it.h}${t ? ' · ' + t : ''}</div>`;
     const ctrl = document.createElement('div');
@@ -362,7 +362,7 @@ function renderPairs(reordered) {
     const tip = document.createElement('div');
     tip.className = 'seam-sub';
     tip.style.margin = '2px 0 6px';
-    tip.textContent = '✓ 已按截图时间排序';
+    tip.textContent = t('sorted');
     els.pairList.appendChild(tip);
   }
 
@@ -382,16 +382,17 @@ function renderPairs(reordered) {
     const main = document.createElement('div');
     main.className = 'seam-main';
     const badge = (it.lowConfidence || !it.valid)
-      ? '<span class="badge">待确认</span>'
-      : (changed ? '<span class="badge">已调整</span>' : '<span class="badge ok">已检测</span>');
-    main.innerHTML = `<div class="seam-title">第 ${i} → ${i + 1} 张${badge}</div>
-      <div class="seam-sub">重叠 ${o.overlap}px · ${pct}% · ${o.dir === 'over' ? '下盖上' : '上盖下'}</div>`;
+      ? '<span class="badge">' + t('badge_pending') + '</span>'
+      : (changed ? '<span class="badge">' + t('badge_adjusted') + '</span>' : '<span class="badge ok">' + t('badge_detected') + '</span>');
+    const dirLabel = o.dir === 'over' ? t('dir_over') : t('dir_under');
+    main.innerHTML = `<div class="seam-title">${t('seam_index', { a: i, b: i + 1 })}${badge}</div>
+      <div class="seam-sub">${t('seam_sub', { px: o.overlap, pct, dir: dirLabel })}</div>`;
 
     const restore = document.createElement('button');
     restore.type = 'button';
     restore.className = 'seam-restore' + (changed ? ' changed' : '');
     restore.textContent = '↺';
-    restore.title = '恢复算法值';
+    restore.title = t('restore_algo');
     restore.disabled = !changed;
     restore.onclick = e => { e.stopPropagation(); restoreSeam(i); };
 
@@ -401,8 +402,8 @@ function renderPairs(reordered) {
   }
 
   els.seamAside.textContent = changedCount
-    ? `${items.length - 1} 条接缝 · ${changedCount} 条已调整`
-    : `${items.length - 1} 条接缝`;
+    ? t('seam_count_adjusted', { n: items.length - 1, m: changedCount })
+    : t('seam_count', { n: items.length - 1 });
 
   updateEditor();
 }
@@ -424,8 +425,8 @@ function updateEditor() {
   const it = items[i], th = it.thumb.height, o = it.offs;
   const changed = seamChanged(it);
 
-  els.seamPreviewTitle.textContent = `第 ${i} → ${i + 1} 张`;
-  els.seamMode.textContent = changed ? '已手动调整' : '算法值';
+  els.seamPreviewTitle.textContent = t('seam_index', { a: i, b: i + 1 });
+  els.seamMode.textContent = changed ? t('manual') : t('algo_value');
   els.seamMode.style.color = changed ? 'var(--warn)' : 'var(--sub)';
 
   els.ovRange.max = String(th - 1);
@@ -463,16 +464,16 @@ function markChanged(i) {
   const badge = seam.querySelector('.badge');
   if (badge) {
     badge.className = 'badge' + (changed ? '' : (it.lowConfidence || !it.valid ? '' : ' ok'));
-    badge.textContent = (it.lowConfidence || !it.valid) ? '待确认' : (changed ? '已调整' : '已检测');
+    badge.textContent = (it.lowConfidence || !it.valid) ? t('badge_pending') : (changed ? t('badge_adjusted') : t('badge_detected'));
   }
   const sub = seam.querySelector('.seam-sub');
   if (sub) {
     const th = it.thumb.height;
-    sub.textContent = `重叠 ${it.offs.overlap}px · ${(it.offs.overlap / th * 100).toFixed(1)}% · ${it.offs.dir === 'over' ? '下盖上' : '上盖下'}`;
+    sub.textContent = t('seam_sub', { px: it.offs.overlap, pct: (it.offs.overlap / th * 100).toFixed(1), dir: (it.offs.dir === 'over' ? t('dir_over') : t('dir_under')) });
   }
   const r = seam.querySelector('.seam-restore');
   if (r) { r.disabled = !changed; r.classList.toggle('changed', changed); }
-  els.seamMode.textContent = changed ? '已手动调整' : '算法值';
+  els.seamMode.textContent = changed ? t('manual') : t('algo_value');
   els.seamMode.style.color = changed ? 'var(--warn)' : 'var(--sub)';
   els.restoreSeam.disabled = !changed;
 }
@@ -503,7 +504,7 @@ function restoreSeam(i) {
     x.offs.cutBottom = x.algo.cutBottom;
   });
   renderPairs(false);
-  toast('已恢复算法值');
+  toast(t('restored'));
 }
 
 // 滑块：每次开始拖动推一次历史快照，拖动过程只更新画面
@@ -529,7 +530,7 @@ function setCutBottom(delta) {
   });
   els.cbVal.textContent = `${v}px`;
   drawSeamPreview(els.seamPreviewCanvas, items[selectedSeam - 1], items[selectedSeam]);
-  toast(`底栏 ${v}px`);
+  toast(t('bottom_bar', { px: v }));
 }
 els.cbMinus.onclick = () => setCutBottom(-4);
 els.cbPlus.onclick = () => setCutBottom(4);
@@ -603,14 +604,14 @@ function drawSeamPreview(canvas, a, b) {
 }
 
 els.autoBtn.onclick = async () => {
-  els.autoBtn.textContent = '检测中…';
+  els.autoBtn.textContent = t('detecting');
   els.autoBtn.disabled = true;
   await new Promise(r => setTimeout(r, 20));
   await detectAll(true);
   renderPairs(false);
-  els.autoBtn.textContent = '重新检测';
+  els.autoBtn.textContent = t('redetect');
   els.autoBtn.disabled = false;
-  toast('已按算法重新检测');
+  toast(t('redetected'));
 };
 
 els.orderBtn.onclick = () => {
@@ -644,8 +645,8 @@ els.reset.onclick = () => {
   els.qualitySel.value = '0.95';
   els.sizeSel.value = '0';
   els.gap.value = '0';
-  els.autoBtn.textContent = '重新检测';
-  toast('已重置');
+  els.autoBtn.textContent = t('redetect');
+  toast(t('reset_done'));
 };
 
 /* ================= 布局 ================= */
@@ -715,7 +716,7 @@ els.gen.onclick = async () => {
   els.progress.style.display = 'block';
   els.resultCard.hidden = true;
   els.gen.disabled = true;
-  setp(2, '准备…');
+  setp(2, t('preparing'));
 
   try {
     const dims = items.map(it => ({ w: it.w, h: it.h, th: it.thumb.height }));
@@ -727,14 +728,14 @@ els.gen.onclick = async () => {
       const cw = Math.max(1, Math.round(full.W * s));
       const ch = Math.max(1, Math.round(full.H * s));
 
-      setp(6, `画布 ${cw} × ${ch}`);
+      setp(6, t('canvas_size', { w: cw, h: ch }));
       const canvas = document.createElement('canvas');
       canvas.width = cw; canvas.height = ch;
       const cx = canvas.getContext('2d', { alpha: false });
       cx.fillStyle = '#fff'; cx.fillRect(0, 0, cw, ch);
 
       for (let i = 0; i < items.length; i++) {
-        setp(8 + Math.round(i / items.length * 78), `处理第 ${i + 1}/${items.length} 张…`);
+        setp(8 + Math.round(i / items.length * 78), t('processing', { n: i + 1, total: items.length }));
         const bmp = await createImageBitmap(items[i].file);
         const r = full.rows[i];
         const sy = r.cropTop * r.srcRatio;
@@ -744,12 +745,12 @@ els.gen.onclick = async () => {
         await new Promise(res => setTimeout(res, 0));
       }
 
-      setp(90, '编码…');
+      setp(90, t('encoding'));
       const blob = await new Promise(res => {
         if (fmt === 'png') canvas.toBlob(res, 'image/png');
         else canvas.toBlob(res, 'image/jpeg', q);
       });
-      if (!blob) throw new Error('编码失败');
+      if (!blob) throw new Error(t('encode_fail'));
       return { blob, w: cw, h: ch, fullW: full.W, fullH: full.H, scale: s };
     };
 
@@ -760,12 +761,12 @@ els.gen.onclick = async () => {
       let q = quality, w = targetW;
       while (out.blob.size > limit && format === 'jpeg' && q > 0.5) {
         q = Math.max(0.5, q - 0.1);
-        setp(93, `体积 ${(out.blob.size / 1048576).toFixed(1)}MB 超限，降质至 ${q.toFixed(2)}…`);
+        setp(93, t('shrinking_quality', { mb: (out.blob.size / 1048576).toFixed(1), q: q.toFixed(2) }));
         out = await render(w, q, format);
       }
       while (out.blob.size > limit && w > 480) {
         w = Math.round(w * 0.85);
-        setp(93, `仍超限，缩宽至 ${w}…`);
+        setp(93, t('shrinking_width', { w }));
         out = await render(w, q, format);
       }
     }
@@ -785,21 +786,21 @@ els.gen.onclick = async () => {
     if (out.scale < 0.999) {
       els.resultWarn.hidden = false;
       els.resultWarn.textContent =
-        `受本机画布上限限制，实际按 ${out.w}px 宽输出（目标 ${targetW}px）。`
-        + `想更清楚可以分两段拼。`;
+        t('canvas_cap', { w: out.w, target: targetW })
+        + t('canvas_cap_tip');
     } else {
       els.resultWarn.hidden = true;
     }
 
     els.resultCard.hidden = false;
     els.save.disabled = false;
-    setp(100, '完成');
+    setp(100, t('done'));
     setTimeout(() => { els.progress.style.display = 'none'; }, 700);
     els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     console.error(err);
-    els.ptxt.textContent = '失败：' + (err.message || err);
-    toast('生成失败');
+    els.ptxt.textContent = t('failed', { msg: (err.message || err) });
+    toast(t('gen_fail'));
   } finally {
     els.gen.disabled = false;
   }
@@ -837,7 +838,7 @@ function makeFileName() {
   const ts = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
     + `-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   const ext = (lastBlob && lastBlob.type === 'image/png') ? 'png' : 'jpg';
-  return `${base}_${items.length}图_${ts}.${ext}`;
+  return `${base}_${t('file_n_images', { n: items.length })}_${ts}.${ext}`;
 }
 
 /* ================= 保存到相册 ================= */
@@ -859,8 +860,8 @@ async function saveToAlbum() {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
-      els.save.textContent = '已保存';
-      setTimeout(() => { els.save.textContent = '保存到相册'; }, 1600);
+      els.save.textContent = t('saved');
+      setTimeout(() => { els.save.textContent = t('save_album'); }, 1600);
       return;
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -873,8 +874,8 @@ async function saveToAlbum() {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  els.save.textContent = '已下载';
-  setTimeout(() => { els.save.textContent = '保存到相册'; }, 1600);
+  els.save.textContent = t('downloaded');
+  setTimeout(() => { els.save.textContent = t('save_album'); }, 1600);
 }
 els.save.onclick = saveToAlbum;
 

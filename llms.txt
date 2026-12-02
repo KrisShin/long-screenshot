@@ -1,10 +1,10 @@
-# 长图拼接 · Long Screenshot
+# 接图 · Stitch
 
 > 纯前端的 iPhone 长截图拼接工具：把多张滚动截图自动拼接成一张完整长图——自动识别相邻截图的衔接、裁掉重复的输入框与底栏。所有处理在浏览器本地完成，图片不上传、无统计、无第三方脚本。
 
 - 在线使用：https://screenshot.toputils.top/
+- 介绍页：https://screenshot.toputils.top/intro/
 - 开源仓库：https://github.com/KrisShin/long-screenshot
-- 所属工具集：https://toputils.top/（TopUtils · 顶尖工具）
 - 许可：MIT
 
 ## 这是什么
@@ -61,6 +61,16 @@ iPhone 截长内容时需要连续截多张图，每张之间有重叠，底部�
 - **会收集或上传图片吗？** 不会，全部在本机内存中处理。
 - **支持 Android / 桌面吗？** 支持，但「保存到相册」依赖系统分享面板，桌面浏览器只能下载。
 - **收费吗？** 免费，MIT 开源。
+
+## 品牌归属
+
+接图是 [TopUtils · 顶尖工具](https://toputils.top) 工具集的一员，由核心开发者 Kris 维护。
+
+## 兄弟产品
+
+- [Bead](https://bead.toputils.top)：悬停即译的桌面翻译工具
+- [StatViewer](https://statviewer.toputils.top)：Windows 硬件与性能监视器
+- [闪聚魔盒](https://pulseroom.toputils.top/)：微信小程序里的聚会互动工具箱
 
 ## Optional
 

@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- 不用 viewport-fit=cover：iOS 26 对 cover 的 standalone Web App 会在状态栏下沿
+     叠加约 32px 的 Liquid Glass 渐进模糊（scroll edge effect），网页无法用 CSS 关闭，
+     实测标题正好落在模糊带里。让视口停在安全区内即可避开。 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<!-- black 而非 black-translucent：iOS 26 全屏穿透时状态栏玻璃会折射/虚化紧贴其下的标题 -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b0b0d">
+<title>Stitch — iPhone screenshot stitching tool | TopUtils</title>
+<meta name="description" content="Pure-frontend iPhone long screenshot stitcher: auto-detects seams between adjacent screenshots, crops duplicate input and bottom bars, and stitches them into one clean long image. Processed locally in your browser — no upload, no tracking. Free, works offline.">
+<meta name="keywords" content="long screenshot,stitch,stitch screenshots,screenshot stitching,iPhone long screenshot,scroll screenshot,chat stitching,PWA,online tool,free">
+<meta name="author" content="TopUtils">
+<link rel="canonical" href="https://screenshot.toputils.top/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://screenshot.toputils.top/">
+<link rel="alternate" hreflang="en" href="https://screenshot.toputils.top/en/">
+<link rel="alternate" hreflang="x-default" href="https://screenshot.toputils.top/">
+<meta name="robots" content="index, follow">
+<!-- Open Graph / 社交分享与 AI 摘要 -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TopUtils">
+<meta property="og:title" content="Stitch — iPhone screenshot stitching tool">
+<meta property="og:description" content="Auto-detect seams, crop duplicate bars, and stitch screenshots into one long image. All local — no upload, no tracking.">
+<meta property="og:url" content="https://screenshot.toputils.top/en/">
+<meta property="og:image" content="https://screenshot.toputils.top/icon-512.png">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Stitch — iPhone screenshot stitching tool">
+<meta name="twitter:description" content="Pure-frontend long screenshot stitching: auto-detect seams, crop duplicate bars, all local.">
+<meta name="twitter:image" content="https://screenshot.toputils.top/icon-512.png">
+<link rel="manifest" href="en/manifest.json">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<!-- iOS 不支持 SVG 的 apple-touch-icon，必须给 PNG，否则主屏图标只会是页面截图 -->
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0b0b0d; --card:#16161a; --card2:#1f1f25; --card3:#26262e; --text:#f2f2f5;
+    --sub:#8e8e98; --accent:#0a84ff; --border:#2a2a31; --ok:#30d158; --warn:#ff9f0a;
+    --danger:#ff453a;
+    /* Safe-area 变量 —— CSS env() 先取原值，JS 运行时探测后覆盖 */
+    --SAFE-T: env(safe-area-inset-top, 0px);
+    --SAFE-B: env(safe-area-inset-bottom, 0px);
+    --SAFE-L: env(safe-area-inset-left, 0px);
+    --SAFE-R: env(safe-area-inset-right, 0px);
+    --tap:44px;               /* 触屏最小点击尺寸 */
+    --bar-h:calc(58px + var(--SAFE-B));
+    --pad-b:8px;              /* 底栏按钮到屏幕底边的安全距离 */
+  }
+  /* ---------- PWA standalone 模式的差异适配 ----------
+     没有浏览器 chrome，整屏都是内容区，相同绝对高度的 UI 组件视觉占比更大 */
+  @media (display-mode: standalone) {
+    :root {
+      --bar-h:calc(50px + var(--SAFE-B));
+      /* 无浏览器 UI 时自己要给 home 指示条让位：
+         去掉了 viewport-fit=cover，env(safe-area-inset-bottom) 不再报 34px，
+         所以这里用显式值，26px ≈ 按钮底边离屏幕底边的高度 */
+      --pad-b:26px;
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{background:var(--bg)}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0 auto; color:var(--text); max-width:560px;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+    font-size:15px; line-height:1.45;
+    /* 顶部不留白：appbar 在文档流里（sticky），自己占位，卡片不可能被它盖住 */
+    /* --AB-H 由 JS 运行时测量 .actionbar 真实总高度写入，
+                       确保 body 底部留出的空间精确等于 actionbar + safe-area */
+    padding:0 calc(16px + var(--SAFE-R)) var(--AB-H, calc(var(--bar-h) + 4px)) calc(16px + var(--SAFE-L));
+    overscroll-behavior-y:contain;
+  }
+
+  /* ---------- 顶部条 ----------
+     sticky 而非 fixed：随文档流占位，内容永远从它下面开始，
+     不再依赖 JS 量高度（量早了或 safe-area 未就绪都会算出偏小的留白，卡片就会被盖住）。 */
+  .appbar{
+    position:sticky; top:0; z-index:20;
+    margin:0 calc(-16px - var(--SAFE-R)) 0 calc(-16px - var(--SAFE-L));
+    padding:calc(var(--SAFE-T) + 10px) calc(16px + var(--SAFE-R)) 8px calc(16px + var(--SAFE-L));
+    background:var(--bg);
+    border-bottom:1px solid rgba(42,42,49,.8);
+  }
+  /* 兜底：状态栏区域铺一块与页面同色的 fixed 色块。
+     iOS 26 会用「贴顶的 fixed 不透明盒」的颜色替代玻璃采样，
+     即使将来重新启用 cover 也不会再虚化下方内容。 */
+  .appbar-fill{
+    position:fixed; top:0; left:0; right:0; height:var(--SAFE-T);
+    background:var(--bg); z-index:19; pointer-events:none;
+  }
+
+  .appbar-row{display:flex; align-items:center; gap:10px}
+  .appbar-logo{width:32px;height:32px;flex:none;display:block;border-radius:8px}
+  .appbar-txt{flex:1; min-width:0}
+  h1{font-size:19px;font-weight:700;margin:0;letter-spacing:.2px}
+  .subtitle{color:var(--sub);font-size:11.5px;margin:1px 0 0}
+  .appbar-actions{display:flex; gap:7px; flex:none}
+  .icon-btn{
+    min-width:var(--tap); height:var(--tap); padding:0 14px;
+    background:var(--card2); color:var(--text); border:1px solid var(--border);
+    border-radius:9px; font-size:13px; font-weight:600; font-family:inherit;
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
+  }
+  .icon-btn:active{background:var(--card3)}
+  .icon-btn:disabled{opacity:.35}
+  .icon-btn.danger{color:var(--danger)}
+
+  /* ---------- 卡片 ---------- */
+  .card{background:var(--card);border-radius:16px;padding:14px;margin-top:12px}
+  .card-title{font-size:12px;font-weight:700;color:var(--sub);margin:0 0 10px;
+    text-transform:uppercase;letter-spacing:.6px;display:flex;align-items:center;
+    justify-content:space-between;gap:8px}
+  .card-title .aside{font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;
+    color:var(--sub)}
+
+  /* ---------- 添加 ---------- */
+  .add-btn{display:block;width:100%;min-height:var(--tap);padding:14px;
+    background:var(--accent);color:#fff;border:0;border-radius:13px;
+    font-size:16px;font-weight:650;cursor:pointer;font-family:inherit}
+  .add-btn:active{opacity:.85}
+
+  /* ---------- 顺序列表 ---------- */
+  #list{display:flex;flex-direction:column;gap:7px}
+  .item{display:flex;align-items:center;gap:10px;border:1px solid var(--border);
+    border-radius:12px;padding:8px;background:var(--card2)}
+  .thumb{width:40px;height:40px;border-radius:7px;object-fit:cover;background:#000;flex:none}
+  .info{flex:1;min-width:0}
+  .name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dim{font-size:11px;color:var(--sub);margin-top:1px}
+  .ctrl{display:flex;gap:6px;flex:none}
+  .ctrl button{width:38px;height:38px;border:1px solid var(--border);background:var(--card);
+    border-radius:9px;color:var(--accent);font-size:15px;cursor:pointer;font-family:inherit}
+  .ctrl button:active{background:var(--card3)}
+  .ctrl button:disabled{color:#3a3a42}
+  .ctrl .del{color:var(--danger)}
+
+  /* ---------- 按钮 ---------- */
+  .btn-row{display:flex;gap:9px}
+  .btn{flex:1;min-height:var(--tap);padding:11px;border-radius:11px;font-size:14.5px;
+    font-weight:600;cursor:pointer;border:0;background:var(--card2);color:var(--text);
+    font-family:inherit}
+  .btn:active{background:var(--card3)}
+  .btn.accent{background:var(--accent);color:#fff}
+  .btn:disabled{opacity:.45}
+
+  /* ---------- 接缝列表 ---------- */
+  .seam{display:flex;align-items:center;gap:10px;background:var(--card2);
+    border:1.5px solid transparent;border-radius:12px;margin-top:8px;
+    padding:11px 12px;min-height:52px;cursor:pointer}
+  .seam:active{background:var(--card3)}
+  .seam.selected{border-color:var(--accent);background:#1b2431}
+  .seam-main{flex:1;min-width:0}
+  .seam-title{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .seam-sub{font-size:11.5px;color:var(--sub);margin-top:2px;
+    font-variant-numeric:tabular-nums}
+  .badge{font-size:10px;padding:2px 6px;border-radius:7px;
+    background:#2a1f12;color:var(--warn);font-weight:600;white-space:nowrap}
+  .badge.ok{background:#12331d;color:var(--ok)}
+  .seam-restore{flex:none;width:var(--tap);height:var(--tap);border-radius:9px;
+    border:1px solid var(--border);background:var(--card);color:var(--sub);
+    font-size:15px;cursor:pointer;font-family:inherit}
+  .seam-restore:active{background:var(--card3);color:var(--accent)}
+  .seam-restore.changed{color:var(--accent);border-color:var(--accent)}
+
+  /* ---------- 接缝编辑器（一次只编辑一条） ---------- */
+  .editor{margin-top:12px;padding:12px;background:var(--card2);border-radius:13px}
+  .editor-head{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin-bottom:10px}
+  .editor-title{font-size:13px;font-weight:650}
+  .editor canvas{display:block;width:100%;height:auto;border-radius:9px;
+    background:#000;margin-bottom:10px}
+  .ov-row{display:flex;align-items:center;gap:10px}
+  .step-btn{flex:none;width:var(--tap);height:var(--tap);border-radius:11px;
+    border:1px solid var(--border);background:var(--card);color:var(--accent);
+    font-size:20px;line-height:1;cursor:pointer;font-family:inherit;
+    display:flex;align-items:center;justify-content:center}
+  .step-btn:active{background:var(--card3)}
+  input[type=range]{
+    flex:1;min-width:0;height:var(--tap);margin:0;background:transparent;
+    accent-color:var(--accent);cursor:pointer;
+    touch-action:pan-y;           /* 竖滑翻页、横滑调值，避免滚动时误改 */
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;
+    background:var(--card3)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;
+    margin-top:-11.5px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 5px rgba(0,0,0,.5)}
+  .ov-val{flex:none;font-size:12px;color:var(--ok);font-variant-numeric:tabular-nums;
+    min-width:78px;text-align:right}
+  .editor-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .dir-btn{flex:1;min-height:var(--tap);padding:0 10px;border:1px solid var(--border);
+    background:var(--card);border-radius:10px;color:var(--sub);font-size:13px;
+    cursor:pointer;font-family:inherit}
+  .dir-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .editor-foot .restore{flex:none;min-height:var(--tap);padding:0 14px;border-radius:10px;
+    border:1px solid var(--border);background:var(--card);color:var(--accent);
+    font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+  .editor-foot .restore:disabled{color:#4a4a54;opacity:.7}
+
+  /* ---------- 输出选项 ---------- */
+  .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:11px 0;border-bottom:1px solid var(--border);min-height:56px}
+  .opt:last-child{border-bottom:0;padding-bottom:0}
+  .opt:first-of-type{padding-top:2px}
+  .opt-label{font-size:14px;font-weight:500}
+  .opt-sub{font-size:11px;color:var(--sub);margin-top:2px;line-height:1.4}
+  select,.num{background:var(--card2);color:var(--text);border:1px solid var(--border);
+    border-radius:9px;padding:9px 10px;font-size:14px;outline:none;font-family:inherit;
+    min-height:40px}
+  select:focus,.num:focus{border-color:var(--accent)}
+  .num{width:84px;text-align:center}
+
+  /* ---------- 结果 ---------- */
+  /* 长图整体塞进 300px 会压成一条看不清的细线，
+     所以按原比例缩放后只露出顶部一段，提示用户点开看大图。 */
+  .result-thumb{position:relative;max-height:300px;overflow:hidden;border-radius:11px;
+    border:1px solid var(--border);background:#000;cursor:pointer}
+  .result-thumb img{display:block;width:100%;height:auto}
+  .thumb-hint{position:absolute;bottom:8px;right:8px;font-size:11px;color:#fff;
+    background:rgba(0,0,0,.62);padding:5px 10px;border-radius:20px;
+    backdrop-filter:blur(8px);pointer-events:none}
+  .meta{font-size:12px;color:var(--sub);margin:9px 2px 0;
+    font-variant-numeric:tabular-nums}
+  .warn-line{font-size:11.5px;color:var(--warn);line-height:1.55;margin:6px 2px 0}
+
+  /* ---------- 底部固定操作条 ---------- */
+  /* 底部安全距离：--pad-b（PWA 26px / 浏览器 8px）+ 少量 safe-area。
+     去掉 viewport-fit=cover 后 env() 基本恒为 0，保留是为了兼容 Android 挖孔屏。 */
+  .actionbar{position:fixed;left:0;right:0;bottom:0;z-index:30;
+    padding:8px calc(16px + var(--SAFE-R)) calc(var(--pad-b) + min(var(--SAFE-B), 12px)) calc(16px + var(--SAFE-L));
+    background:rgba(11,11,13,.94); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    border-top:1px solid rgba(42,42,49,.9)}
+  .actionbar-inner{max-width:560px;margin:0 auto;display:flex;gap:9px}
+  .actionbar .btn{min-height:48px;font-size:15.5px;font-weight:650}
+  .actionbar .btn.primary{flex:1.6;background:var(--accent);color:#fff}
+  .actionbar .btn.secondary{flex:1;background:var(--card2)}
+  .progress{display:none;margin-bottom:9px}
+  .pbar{height:4px;background:var(--card2);border-radius:2px;overflow:hidden}
+  .pbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+  .ptxt{font-size:11.5px;color:var(--sub);margin-top:6px}
+
+  /* ---------- 全屏查看 ---------- */
+  .viewer{position:fixed;inset:0;z-index:99;background:#000;
+    display:flex;flex-direction:column;
+    padding:var(--SAFE-T) var(--SAFE-R) var(--SAFE-B) var(--SAFE-L)}
+  .viewer-bar{display:flex;align-items:center;justify-content:space-between;
+    padding:10px calc(16px + var(--SAFE-R)) 10px calc(16px + var(--SAFE-L));
+    flex:none;background:rgba(20,20,22,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .viewer-bar span{font-size:12px;color:var(--sub)}
+  .viewer-close{background:var(--accent);color:#fff;border:0;border-radius:9px;
+    min-width:64px;min-height:36px;padding:0 15px;font-size:14px;font-weight:600;
+    cursor:pointer;font-family:inherit}
+  .viewer-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;
+    display:flex;justify-content:center;align-items:flex-start}
+  .viewer-body img{width:100%;height:auto;display:block}
+
+  .hint{font-size:12px;color:var(--sub);line-height:1.65;margin:10px 2px 0}
+  .tip{font-size:12px;color:var(--sub);padding:12px 14px;background:var(--card);
+    border-radius:12px;line-height:1.7;margin-top:12px}
+  [hidden]{display:none!important}
+
+  /* ---------- 轻提示 ---------- */
+  .toast{position:fixed;left:50%;bottom:calc(var(--AB-H, 80px) + 18px);transform:translate(-50%,8px);
+    z-index:120;background:rgba(40,40,48,.96);color:#fff;font-size:13px;font-weight:500;
+    padding:10px 18px;border-radius:22px;opacity:0;pointer-events:none;
+    transition:opacity .18s,transform .18s;backdrop-filter:blur(12px);
+    max-width:calc(100% - 48px);text-align:center}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- TopUtils 品牌归属条 ---------- */
+  .brand-bar{
+    text-align:center;padding:14px 16px 18px;margin-top:8px;
+    font-size:12px;color:var(--sub);line-height:1.6;
+  }
+  .brand-link{color:var(--sub);text-decoration:none;
+    border-bottom:1px dotted var(--border);transition:color .15s}
+  .brand-link:hover{color:var(--accent)}
+  .brand-link:active{color:#fff}
+  .brand-name{font-size:13px;font-weight:700;color:var(--text)}
+  .brand-meta{margin-top:4px;display:flex;justify-content:center;align-items:center;
+    gap:6px;font-size:11px;color:#6c6c76}
+  .brand-dot{color:var(--border)}
+  /* 版本号 = 日期(YYMMDD) + 当天 main 分支第 N 次提交（发布时写死，见文件底部注释） */
+  .brand-ver{font-size:11px;color:#6c6c76;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+  .brand-note{margin:5px 0 0;font-size:11px;color:#6c6c76;line-height:1.5}
+  /* 兄弟产品列表（Logo + 一句话） */
+  .sister{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-width:380px;margin-left:auto;margin-right:auto}
+  .sister-label{font-size:11px;color:#6c6c76;text-align:center;margin-bottom:2px}
+  .sister-item{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--sub);
+    background:var(--card2);border:1px solid var(--border);border-radius:11px;
+    padding:8px 11px;text-align:left;transition:border-color .15s}
+  .sister-item:hover{border-color:var(--accent)}
+  .sister-item img{width:30px;height:30px;border-radius:7px;flex:none;display:block}
+  .sister-txt{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .sister-txt b{font-size:13px;font-weight:650;color:var(--text);line-height:1.3}
+  .sister-tag{font-size:11px;color:var(--sub);line-height:1.45}
+</style>
+
+<script>
+  // 运行时同步 safe-area 与底栏尺寸。
+  // CSS env() 在旧 WebView / 桌面浏览器可能返回 0，用探测元素读真实值写回变量。
+  // 注意：本脚本在 <head> 执行，body 里的节点此时还不存在，所以测量放在 boot() 里，
+  // 由 DOMContentLoaded / load / 前 20 帧轮询触发（iOS PWA 首帧 safe-area 可能还是 0）。
+  (function(){
+    var root = document.documentElement;
+
+    /* ================= 调试总开关 =================
+       默认关闭。开启方式：
+         1) 地址后加 ?debug=1 临时开启（?debug=0 强制关闭），刷新即失效，适合 Safari；
+         2) 连点页面标题 5 下切换，选择会记住，适合没有地址栏的 PWA。
+       开启后显示：各区块虚线边界 + 底部诊断条（MODE/SAFE/底栏高度等）。 */
+    var DEBUG_KEY = '__longshot_debug';
+    function debugOn(){
+      try {
+        if (/(?:^|[?&])debug=0(?:&|$)/.test(location.search)) return false;
+        if (/(?:^|[?&])debug(?:=1)?(?:&|$)/.test(location.search)) return true;
+        return localStorage.getItem(DEBUG_KEY) === '1';
+      } catch (e) { return false; }
+    }
+    function applyDebug(on){
+      root.classList.toggle('debug', on);
+      try { localStorage.setItem(DEBUG_KEY, on ? '1' : '0'); } catch (e) {}
+    }
+    if (debugOn()) root.classList.add('debug');
+
+    var probeT = document.createElement('div');
+    probeT.style.cssText = 'position:fixed;top:0;left:0;height:env(safe-area-inset-top,0);width:0;pointer-events:none;visibility:hidden';
+    var probeB = document.createElement('div');
+    probeB.style.cssText = 'position:fixed;bottom:0;left:0;height:env(safe-area-inset-bottom,0);width:0;pointer-events:none;visibility:hidden';
+    document.head.appendChild(probeT);
+    document.head.appendChild(probeB);
+
+    function sync(){
+      try {
+        root.style.setProperty('--SAFE-T', (parseFloat(getComputedStyle(probeT).height) || 0) + 'px');
+        root.style.setProperty('--SAFE-B', (parseFloat(getComputedStyle(probeB).height) || 0) + 'px');
+        // 底栏真实高度写进 --AB-H，body 底部留白才有精确值
+        var ab = document.querySelector('.actionbar');
+        if (ab) {
+          var h = Math.ceil(ab.getBoundingClientRect().height);
+          if (h > 0) root.style.setProperty('--AB-H', h + 'px');
+        }
+        updateDiag();
+      } catch (e) { console.error(e); }
+    }
+
+    function updateDiag(){
+      if (!root.classList.contains('debug')) return;
+      var d = document.getElementById('__diag');
+      if (!d) return;
+      var cs = getComputedStyle(root);
+      var ab = document.querySelector('.actionbar');
+      var abCS = ab ? getComputedStyle(ab) : null;
+      d.textContent = 'MODE:' + (matchMedia('(display-mode: standalone)').matches ? 'PWA' : 'BROWSER')
+        + ' T:' + (cs.getPropertyValue('--SAFE-T').trim() || '0')
+        + ' B:' + (cs.getPropertyValue('--SAFE-B').trim() || '0')
+        + ' AB:' + (ab ? Math.round(ab.getBoundingClientRect().height) : 0)
+        + ' PB:' + (abCS ? abCS.paddingBottom : '0')
+        + ' H:' + window.innerHeight + '/' + ((window.screen && window.screen.height) || 0);
+    }
+
+    // 连点页面标题 5 下切换调试开关（PWA 没有地址栏时用这个）
+    function bindDebugGesture(){
+      var t = document.querySelector('.appbar-txt');
+      if (!t || t.__dbgBound) return;
+      t.__dbgBound = true;
+      var taps = [];
+      t.addEventListener('click', function(){
+        var now = Date.now();
+        taps = taps.filter(function(x){ return now - x < 2000; });
+        taps.push(now);
+        if (taps.length < 5) return;
+        taps = [];
+        applyDebug(!root.classList.contains('debug'));
+        sync();
+      });
+    }
+
+    function boot(){ sync(); bindDebugGesture(); }
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+    window.addEventListener('load', boot);
+    window.addEventListener('resize', boot, {passive:true});
+    window.addEventListener('pageshow', boot, {passive:true});
+    var n = 0;
+    (function poll(){
+      boot();
+      if (++n < 20) requestAnimationFrame(poll);
+    })();
+  })();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Stitch",
+  "url": "https://screenshot.toputils.top/en/",
+  "description": "Pure-frontend iPhone long screenshot stitcher: auto-detects seams, crops duplicate input and bottom bars, and stitches screenshots into one long image. Processed locally in the browser.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Web",
+  "browserRequirements": "Requires a modern browser with Canvas support (iOS Safari 15+, Android Chrome)",
+  "inLanguage": "en",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+  "publisher": { "@type": "Organization", "name": "TopUtils", "url": "https://toputils.top/" },
+  "codeRepository": "https://github.com/KrisShin/long-screenshot",
+  "license": "https://github.com/KrisShin/long-screenshot/blob/main/LICENSE"
+}
+</script>
+</head>
+<body>
+
+<!-- 诊断面板：同样受调试总开关控制，默认隐藏 -->
+<div id="__diag" style="position:fixed;left:8px;bottom:calc(var(--AB-H, 88px) + 10px);
+  z-index:99999;background:rgba(255,0,0,.85);color:#fff;font-size:10px;font-weight:600;
+  padding:4px 8px;border-radius:8px;font-family:monospace;line-height:1.5;
+  pointer-events:none;max-width:calc(100% - 16px);white-space:pre-wrap">LOADING...</div>
+
+<!-- 调试参考线：受总开关控制（?debug=1 或连点标题 5 下），默认不显示 -->
+<style>
+  html.debug body{outline:2px dashed #ff3b30!important;outline-offset:-2px!important}
+  html.debug .appbar{outline:2px dashed #ffcc00!important;outline-offset:-2px!important}
+  html.debug .actionbar{outline:2px dashed #00ff00!important;outline-offset:-2px!important}
+  html.debug header[class*=appbar] + *{outline:2px solid #0a84ff!important;outline-offset:-2px!important}
+  #__diag{display:none}
+  html.debug #__diag{display:block}
+</style>
+
+<div class="appbar-fill" aria-hidden="true"></div>
+
+<header class="appbar">
+  <div class="appbar-row">
+    <img class="appbar-logo" src="brand/logo.png" alt="" aria-hidden="true">
+    <div class="appbar-txt">
+      <h1 data-i18n="app_name">Stitch</h1>
+      <p class="subtitle" data-i18n="subtitle">Pairwise seam detection · Processed locally</p>
+    </div>
+    <div class="appbar-actions">
+      <button class="icon-btn" id="undoBtn" disabled data-i18n="undo">Undo</button>
+      <button class="icon-btn" id="resetBtn" data-i18n="reset">Reset</button>
+    </div>
+  </div>
+</header>
+
+<!-- ① 添加截图 -->
+<div class="card" id="pickCard">
+  <button class="add-btn" id="pickBtn" data-i18n="add_screenshots">＋ Add screenshots</button>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+</div>
+
+<!-- ② 顺序 -->
+<div class="card" id="orderCard" hidden>
+  <div class="card-title">
+    <span data-i18n="order">Order</span>
+    <span class="aside" id="orderAside"></span>
+  </div>
+  <div id="list"></div>
+</div>
+
+<!-- ③ 衔接 -->
+<div class="card" id="detectCard" hidden>
+  <div class="card-title"><span data-i18n="seams">Seams</span><span class="aside" id="seamAside"></span></div>
+  <div class="btn-row">
+    <button class="btn accent" id="autoBtn" data-i18n="redetect">Re-detect</button>
+    <button class="btn" id="orderBtn" data-i18n="resort">Sort by time</button>
+  </div>
+  <div id="pairList"></div>
+
+  <!-- 一次只编辑一条接缝：避免滚动时误触多个滑块 -->
+  <div class="editor" id="seamEditor" hidden>
+    <div class="editor-head">
+      <span class="editor-title" id="seamPreviewTitle" data-i18n="seam">Seam</span>
+      <span class="aside" id="seamMode"></span>
+    </div>
+    <canvas id="seamPreviewCanvas"></canvas>
+    <div class="ov-row">
+      <button class="step-btn" id="ovMinus" aria-label="Decrease overlap" data-i18n="decrease_overlap" data-i18n-attr="aria-label">−</button>
+      <input type="range" id="ovRange" min="0" max="100" step="1">
+      <button class="step-btn" id="ovPlus" aria-label="Increase overlap" data-i18n="increase_overlap" data-i18n-attr="aria-label">＋</button>
+    </div>
+    <div class="ov-row" style="margin-top:8px">
+      <span class="ov-val" id="ovVal">0px</span>
+    </div>
+    <div class="editor-foot">
+      <button class="dir-btn" id="dirUnder" data-i18n="dir_under">Upper covers lower</button>
+      <button class="dir-btn" id="dirOver" data-i18n="dir_over">Lower covers upper</button>
+      <button class="restore" id="restoreSeam" data-i18n="restore_algo">Restore computed value</button>
+    </div>
+    <div class="editor-foot" style="margin-top:8px">
+      <span class="opt-sub" style="flex:1;margin:0" data-i18n="upper_bottom_bar">Upper image's bottom bar (input/toolbar)</span>
+      <button class="step-btn" id="cbMinus" style="width:var(--tap);height:var(--tap);font-size:18px"
+        aria-label="Decrease bottom bar" data-i18n="decrease_bottom_bar" data-i18n-attr="aria-label">−</button>
+      <span class="ov-val" id="cbVal" style="min-width:52px;text-align:center">0px</span>
+      <button class="step-btn" id="cbPlus" style="width:var(--tap);height:var(--tap);font-size:18px"
+        aria-label="Increase bottom bar" data-i18n="increase_bottom_bar" data-i18n-attr="aria-label">＋</button>
+    </div>
+  </div>
+</div>
+
+<!-- ④ 输出 -->
+<div class="card" id="limitCard" hidden>
+  <div class="card-title"><span data-i18n="output">Output</span></div>
+  <div class="opt">
+    <div>
+      <div class="opt-label" data-i18n="width">Width</div>
+      <div class="opt-sub" id="resHint" data-i18n="width_hint">Auto, up to device limit</div>
+    </div>
+    <select id="widthSel">
+      <option value="1600" data-i18n="res_1600">Ultra HD 1600</option>
+      <option value="1440" data-i18n="res_1440">High 1440</option>
+      <option value="1206" selected data-i18n="res_1206">Original 1206</option>
+      <option value="1080">1080</option>
+      <option value="720" data-i18n="res_720">720 (data saver)</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label" data-i18n="format">Format</div>
+      <div class="opt-sub" data-i18n="format_hint">PNG is lossless but larger</div>
+    </div>
+    <select id="formatSel">
+      <option value="jpeg" selected>JPEG</option>
+      <option value="png" data-i18n="fmt_png">PNG (lossless)</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label" data-i18n="quality">JPEG quality</div>
+      <div class="opt-sub" data-i18n="quality_hint">Ignored for PNG</div>
+    </div>
+    <select id="qualitySel">
+      <option value="0.95" data-i18n="q_high">Very high 0.95</option>
+      <option value="0.92" selected data-i18n="q_med">High 0.92</option>
+      <option value="0.85" data-i18n="q_low">Medium 0.85</option>
+      <option value="0.75" data-i18n="q_min">Low 0.75</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label" data-i18n="size_limit">Size limit</div>
+      <div class="opt-sub" data-i18n="size_hint">Over limit: lower quality / shrink width</div>
+    </div>
+    <select id="sizeSel">
+      <option value="0" selected data-i18n="unlimited">No limit</option>
+      <option value="20">20 MB</option>
+      <option value="8">8 MB</option>
+      <option value="5">5 MB</option>
+    </select>
+  </div>
+  <div class="opt">
+    <div>
+      <div class="opt-label" data-i18n="gap">Gap</div>
+      <div class="opt-sub" data-i18n="gap_hint">White space between images (px)</div>
+    </div>
+    <input type="number" id="gapInput" value="0" min="0" max="100" class="num"
+      inputmode="numeric">
+  </div>
+</div>
+
+<!-- ⑤ 结果 -->
+<div class="card" id="resultCard" hidden>
+  <div class="card-title"><span data-i18n="result">Result</span><span class="aside" id="resultAside"></span></div>
+  <div class="result-thumb" id="resultThumb" role="button" tabindex="0">
+    <img id="resultImg" alt="Stitched result" data-i18n="result_alt" data-i18n-attr="alt">
+    <span class="thumb-hint" data-i18n="tap_to_zoom">Tap to enlarge</span>
+  </div>
+  <div class="meta" id="resultMeta"></div>
+  <div class="warn-line" id="resultWarn" hidden></div>
+  <p class="hint" data-i18n="save_hint">Tap “Save to Photos”, then choose “Save Image” to store it in the Photos app — or long-press the result to save it directly.</p>
+</div>
+
+<!-- 底部固定操作条 -->
+<div class="actionbar">
+  <div class="actionbar-inner">
+    <div style="flex:1;min-width:0">
+      <div class="progress" id="progress">
+        <div class="pbar"><i id="bar"></i></div>
+        <div class="ptxt" id="progressTxt" data-i18n="processing_default">Processing…</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn secondary" id="saveBtn" type="button" disabled data-i18n="save_album">Save to Photos</button>
+        <button class="btn primary" id="genBtn" type="button" disabled data-i18n="generate">Stitch long image</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 全屏查看 -->
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-bar">
+    <span id="viewerInfo"></span>
+    <button class="viewer-close" id="viewerClose" data-i18n="close_viewer">Done</button>
+  </div>
+  <div class="viewer-body" id="viewerBody">
+    <img id="viewerImg" alt="Long image preview" data-i18n="viewer_alt" data-i18n-attr="alt">
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- TopUtils 品牌归属 -->
+<div class="tip" data-i18n="usage_tip" data-i18n-html>
+  <b>How to use:</b> Add screenshots → auto-sorted by time → seams detected → stitch.<br>
+  If a seam looks wrong, tap it to adjust; tap “Restore computed value” or “Reset” to undo.
+</div>
+<div class="brand-bar">
+  <a class="brand-link brand-name" href="https://toputils.top" target="_blank" rel="noopener" style="display:inline-flex;flex-direction:column;align-items:center;gap:6px;border-bottom:0">
+    <img src="/brand/logo.png" alt="Stitch" width="48" height="48" style="display:block">
+    <span data-i18n="brand_name">Stitch · TopUtils</span>
+  </a>
+  <div class="brand-meta">
+    <a class="brand-link" href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener" data-i18n="github_open">GitHub · open source</a>
+    <span class="brand-dot">·</span>
+    <a class="brand-link" href="https://github.com/KrisShin" target="_blank" rel="noopener" data-i18n="author_kris">Author Kris</a>
+    <span class="brand-dot">·</span>
+    <a class="brand-link" href="/en/intro/" data-i18n="about_tool">About this tool</a>
+    <span class="brand-dot">·</span>
+    <a class="brand-link" href="/" data-i18n="lang_switch">中文</a>
+    <span class="brand-dot">·</span>
+    <!-- 版本号规则：v + 日期(YYMMDD) + 当天 main 分支第 N 次提交。
+         发布前执行 git log --since=<当天日期> --oneline | wc -l（含本次提交）取 N。 -->
+    <span class="brand-ver">v261201.22</span>
+  </div>
+  <p class="brand-note">
+    <span data-i18n="brand_note">Static frontend · Canvas stitching on-device · No upload, no analytics</span>
+  </p>
+  <div class="sister">
+    <div class="sister-label" data-i18n="sister_tools">Sister tools</div>
+    <a class="sister-item" href="https://bead.toputils.top" target="_blank" rel="noopener">
+      <img src="/brand/bead.png" alt="" width="30" height="30">
+      <span class="sister-txt"><b>Bead</b><span class="sister-tag">Hover to translate. Edit one, the rest follow.</span></span>
+    </a>
+    <a class="sister-item" href="https://statviewer.toputils.top" target="_blank" rel="noopener">
+      <img src="/brand/statviewer.png" alt="" width="30" height="30">
+      <span class="sister-txt"><b>StatViewer</b><span class="sister-tag">A lightweight real-time hardware &amp; performance monitor for Windows.</span></span>
+    </a>
+    <a class="sister-item" href="https://pulseroom.toputils.top/" target="_blank" rel="noopener">
+      <img src="/brand/pulse.png" alt="" width="30" height="30">
+      <span class="sister-txt"><b>PulseRoom</b><span class="sister-tag">A WeChat mini-program toolbox for parties and small groups.</span></span>
+    </a>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
