@@ -181,10 +181,8 @@
       </p>
     </div>
     <div class="appbar-actions">
-      <button class="icon-btn" id="undoBtn" disabled data-i18n="undo">撤销</button>
-      <button class="icon-btn" id="resetBtn" data-i18n="reset">重置</button>
       <a class="icon-btn appbar-lang" href="/en/" hreflang="en" data-i18n="lang_switch">English</a>
-      <a class="icon-btn appbar-repo" href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
+      <a class="icon-btn" href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
       </a>
     </div>
@@ -196,6 +194,22 @@
     <a href="https://toputils.top" target="_blank" rel="noopener" data-i18n="footer_channel_toputils">TopUtils 官网</a>
   </nav>
 </header>
+
+<!-- 内容区工具条：左侧使用说明，右侧撤销 / 重置 -->
+<div class="session-tools" id="sessionTools">
+  <a class="tool-link" href="https://jietu-intro.toputils.top/manual" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3z"/></svg>
+    <span data-i18n="manual_link">使用说明</span>
+  </a>
+  <div class="tool-actions">
+    <button type="button" id="undoBtn" disabled>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span data-i18n="undo">撤销</span>
+    </button>
+    <button type="button" class="danger" id="resetBtn">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span data-i18n="reset">重置</span>
+    </button>
+  </div>
+</div>
 
 <!-- ① 添加截图 -->
 <div class="card" id="pickCard">
@@ -210,6 +224,7 @@
     <span class="aside" id="orderAside"></span>
   </div>
   <div id="list"></div>
+  <p class="drag-hint" data-i18n="drag_hint">长按卡片可拖动排序</p>
 </div>
 
 <!-- ③ 衔接 -->
@@ -342,12 +357,14 @@
 
 <!-- 全屏查看 -->
 <div class="viewer" id="viewer" hidden>
-  <div class="viewer-bar">
-    <span id="viewerInfo"></span>
-    <button class="viewer-close" id="viewerClose" data-i18n="close_viewer">完成</button>
-  </div>
-  <div class="viewer-body" id="viewerBody">
-    <img id="viewerImg" alt="长图预览" data-i18n="viewer_alt" data-i18n-attr="alt">
+  <div class="viewer-panel">
+    <div class="viewer-bar">
+      <span id="viewerInfo"></span>
+      <button class="viewer-close" id="viewerClose" data-i18n="close_viewer">完成</button>
+    </div>
+    <div class="viewer-body" id="viewerBody">
+      <img id="viewerImg" alt="长图预览" data-i18n="viewer_alt" data-i18n-attr="alt">
+    </div>
   </div>
 </div>
 
@@ -356,89 +373,65 @@
 <!-- 使用说明 + TopUtils 统一 Footer -->
 <div class="tip" data-i18n="usage_tip" data-i18n-html>
   <b>用法：</b>添加截图 → 自动按时间排序 → 自动检测衔接 → 生成长图。<br>
-  哪条接缝看着不对，点它单独调；调坏了点「恢复算法值」或顶部「重置」。
+  哪条接缝看着不对，点它单独调；调坏了点「恢复算法值」或上方「撤销」，想重来点「重置」。
 </div>
 <footer class="tu-footer">
   <div class="tu-footer__inner">
-    <nav class="tu-footer__nav" aria-label="本站导航">
-      <a href="/" data-i18n="footer_nav_home">首页</a>
-      <a href="https://jietu-intro.toputils.top/" target="_blank" rel="noopener" data-i18n="footer_nav_intro">打开介绍页</a>
-      <a href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener" data-i18n="footer_nav_github">GitHub 开源</a>
-      <a href="/en/" data-i18n="footer_nav_lang">英文</a>
-    </nav>
+    <!-- 顶行：主站 + 产品标题（标题靠右，省一行高度） -->
+    <div class="tu-footer__top">
+      <a class="tu-footer__main" href="https://toputils.top" target="_blank" rel="noopener">
+        <img src="/brand/toputils-mark.png" alt="" width="20" height="20" loading="lazy">
+        <span class="tu-footer__main-name" data-i18n="footer_main_name">TopUtils（TOP工具）</span>
+      </a>
+      <h2 class="tu-footer__label" data-i18n="footer_col_products">TopUtils 产品</h2>
+    </div>
 
-    <div class="tu-footer__grid">
-      <div class="tu-footer__col tu-footer__col--current">
-        <div class="tu-footer__panel">
-          <p class="tu-footer__label" data-i18n="footer_col_current">当前产品</p>
-          <a class="tu-footer__panel-link" href="/">
-            <img src="/brand/logo.png" alt="" width="28" height="28" loading="lazy">
-            <span data-i18n="footer_current_name">接图 · TopUtils</span>
-          </a>
-          <p class="tu-footer__panel-tagline" data-i18n="footer_current_tagline">把 iPhone 的十几张截图，拼成一张完整长图。</p>
-        </div>
-        <div class="tu-footer__panel">
-          <p class="tu-footer__label" data-i18n="footer_col_main">TopUtils 主站</p>
-          <a class="tu-footer__panel-link" href="https://toputils.top" target="_blank" rel="noopener">
-            <img src="/brand/toputils-mark.png" alt="" width="24" height="24" loading="lazy">
-            <span data-i18n="footer_main_name">TopUtils（TOP工具）</span>
-          </a>
-          <p class="tu-footer__panel-tagline" data-i18n="footer_main_tagline">让工具回归工具。</p>
-        </div>
-      </div>
+    <!-- 四个产品：两行两列 -->
+    <ul class="tu-footer__products">
+      <li>
+        <a href="/">
+          <img src="/brand/logo.png" alt="" width="18" height="18" loading="lazy">
+          <span class="tu-footer__product-name" data-i18n="footer_current_name">接图 · TopUtils</span>
+        </a>
+      </li>
+      <li>
+        <a href="https://bead.toputils.top" target="_blank" rel="noopener">
+          <img src="/brand/bead.png" alt="" width="18" height="18" loading="lazy">
+          <span class="tu-footer__product-name">Bead · TopUtils</span>
+        </a>
+      </li>
+      <li>
+        <a href="https://statviewer.toputils.top" target="_blank" rel="noopener">
+          <img src="/brand/statviewer.png" alt="" width="18" height="18" loading="lazy">
+          <span class="tu-footer__product-name">StatViewer · TopUtils</span>
+        </a>
+      </li>
+      <li>
+        <a href="https://pulseroom.toputils.top/" target="_blank" rel="noopener">
+          <img src="/brand/pulse.png" alt="" width="18" height="18" loading="lazy">
+          <span class="tu-footer__product-name" data-i18n="footer_prod_pulse_name">闪聚魔盒 · TopUtils</span>
+        </a>
+      </li>
+    </ul>
 
-      <div class="tu-footer__col">
-        <h2 class="tu-footer__label" data-i18n="footer_col_products">TopUtils 产品</h2>
-        <ul class="tu-footer__products">
-          <li>
-            <a href="https://bead.toputils.top" target="_blank" rel="noopener">
-              <img src="/brand/bead.png" alt="" width="18" height="18" loading="lazy">
-              <span class="tu-footer__product-name">Bead · TopUtils</span>
-              <span class="tu-footer__product-tagline" data-i18n="footer_prod_bead_tagline">悬停即译，多语言并排联动。</span>
-            </a>
-          </li>
-          <li>
-            <a href="https://statviewer.toputils.top" target="_blank" rel="noopener">
-              <img src="/brand/statviewer.png" alt="" width="18" height="18" loading="lazy">
-              <span class="tu-footer__product-name">StatViewer · TopUtils</span>
-              <span class="tu-footer__product-tagline" data-i18n="footer_prod_sv_tagline">轻量、实时的 Windows 硬件与性能监视器。</span>
-            </a>
-          </li>
-          <li>
-            <a href="https://pulseroom.toputils.top/" target="_blank" rel="noopener">
-              <img src="/brand/pulse.png" alt="" width="18" height="18" loading="lazy">
-              <span class="tu-footer__product-name" data-i18n="footer_prod_pulse_name">闪聚魔盒 · TopUtils</span>
-              <span class="tu-footer__product-tagline" data-i18n="footer_prod_pulse_tagline">微信小程序里的聚会互动工具箱。</span>
-            </a>
-          </li>
-        </ul>
-      </div>
-
-      <div class="tu-footer__col tu-footer__col--channels">
-        <h2 class="tu-footer__label" data-i18n="footer_col_channels">官方渠道</h2>
-        <div class="tu-footer__channel-cols">
-        <div class="tu-footer__channel-group">
-          <p class="tu-footer__sublabel" data-i18n="footer_channel_authors">作者主页</p>
-          <ul class="tu-footer__channels">
-            <li><a href="https://github.com/KrisShin" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span data-i18n="footer_channel_kris">Kris（作者）</span></a></li>
-          </ul>
-        </div>
-        <div class="tu-footer__channel-group">
-          <p class="tu-footer__sublabel" data-i18n="footer_channel_repos">仓库主页</p>
-          <ul class="tu-footer__channels">
-            <li><a href="https://github.com/KrisShin/long-screenshot" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span data-i18n="footer_channel_stitch">接图 GitHub</span></a></li>
-          </ul>
-        </div>
-        </div>
+    <!-- 其余信息默认折叠 -->
+    <details class="tu-footer__more">
+      <summary data-i18n="footer_more">更多信息</summary>
+      <div class="tu-footer__more-body">
+        <nav class="tu-footer__nav" aria-label="本站导航">
+          <a href="/" data-i18n="footer_nav_home">首页</a>
+          <a href="https://jietu-intro.toputils.top/" target="_blank" rel="noopener" data-i18n="footer_nav_intro">打开介绍页</a>
+          <a href="https://github.com/KrisShin" target="_blank" rel="noopener" data-i18n="footer_channel_kris">Kris（作者）</a>
+          <a href="/en/" data-i18n="footer_nav_lang">英文</a>
+        </nav>
         <div class="tu-footer__legal">
-          <p>© 2026 TopUtils · <span data-i18n="footer_rights">保留所有权利</span></p>
-          <p data-i18n="footer_built">静态站点 · 不接入第三方追踪</p>
           <!-- 版本号规则：v + 日期(YYMMDD) + 当天 main 分支第 N 次提交。
                发布前执行 git log --since=<当天日期> --oneline | wc -l（含本次提交）取 N。 -->
+          <p>© 2026 TopUtils · <span data-i18n="footer_rights">保留所有权利</span> · <span data-i18n="footer_built">静态站点 · 不接入第三方追踪</span></p>
           <p class="tu-footer__ver">v261203.4</p>
         </div>
       </div>
-    </div>
+    </details>
   </div>
 </footer>
 

@@ -59,6 +59,7 @@ let items = [];
 let seq = 0;
 let lastUrl = null;
 let lastBlob = null;
+let lastInfo = '';           // 结果长图在预览浮层里显示的尺寸/体积说明
 let selectedSeam = 1;
 let history = [];            // 手动改动的快照栈（撤销用）
 let canvasScaleCache = {};   // 画布上限探测缓存
@@ -199,6 +200,10 @@ function renderList() {
     row.className = 'item';
     const img = document.createElement('img');
     img.className = 'thumb'; img.src = it.url; img.alt = '';
+    img.onclick = () => {
+      if (Date.now() < suppressPreviewUntil) return;  // 刚拖拽完的一次点击不当作预览
+      Viewer.open(it.url, `${it.w} × ${it.h}`, it.file.name);
+    };
     const info = document.createElement('div');
     info.className = 'info';
     // 注意：这里的变量不能叫 t —— 会遮蔽 i18n 的全局 window.t，
@@ -234,6 +239,109 @@ function move(i, d) {
   renderList();
   detectAll(true).then(() => renderPairs(false));
 }
+
+/* ================= 长按拖拽排序（手机操作习惯） =================
+   长按卡片进入拖拽，其它卡片让位；松手后写回顺序并重新检测衔接。
+   长按判定放在手指静止 260ms 之后，提前滑动即取消，不影响正常滚动列表。 */
+const DRAG_HOLD = 260;   // 长按多久进入拖拽
+const DRAG_SLOP = 8;     // 起拖前允许的手指抖动
+let drag = null;
+let suppressPreviewUntil = 0;   // 拖拽松手后短暂屏蔽缩略图点击，避免误开预览
+
+function moveTo(from, to) {
+  const [it] = items.splice(from, 1);
+  items.splice(to, 0, it);
+  history = [];
+  els.undo.disabled = true;
+  renderList();
+  detectAll(true).then(() => renderPairs(false));
+}
+
+function cancelDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  if (drag.rows) {
+    drag.rows.forEach(r => {
+      r.classList.remove('dragging');
+      r.style.transform = '';
+    });
+  }
+  els.list.classList.remove('dragging-list');
+  drag = null;
+}
+
+function finishDrag(apply) {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  const from = drag.index;
+  const to = drag.active ? drag.target : from;
+  const active = drag.active;
+  if (active) suppressPreviewUntil = Date.now() + 400;
+  if (drag.rows) {
+    drag.rows.forEach(r => { r.classList.remove('dragging'); r.style.transform = ''; });
+  }
+  els.list.classList.remove('dragging-list');
+  drag = null;
+  if (active && apply && to !== from) moveTo(from, to);
+}
+
+els.list.addEventListener('touchstart', e => {
+  if (drag || e.touches.length !== 1) return;
+  const row = e.target.closest('.item');
+  if (!row || e.target.closest('.ctrl')) return;   // 行内按钮不触发拖拽
+  const t = e.touches[0];
+  drag = {
+    row, index: [...els.list.children].indexOf(row),
+    startX: t.clientX, startY: t.clientY,
+    active: false, target: null, rows: null,
+    timer: setTimeout(() => {
+      if (!drag || drag.active) return;
+      drag.active = true;
+      const rows = [...els.list.children];
+      const rects = rows.map(r => r.getBoundingClientRect());
+      drag.rows = rows;
+      drag.rects = rects;
+      drag.h = rects[drag.index].height;
+      drag.gap = rows.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
+      drag.target = drag.index;
+      els.list.classList.add('dragging-list');
+      rows[drag.index].classList.add('dragging');
+      if (navigator.vibrate) navigator.vibrate(8);
+    }, DRAG_HOLD),
+  };
+}, { passive: true });
+
+els.list.addEventListener('touchmove', e => {
+  if (!drag) return;
+  const t = e.touches[0];
+  const dy = t.clientY - drag.startY;
+  const dx = t.clientX - drag.startX;
+  if (!drag.active) {
+    if (Math.abs(dy) > DRAG_SLOP || Math.abs(dx) > DRAG_SLOP) cancelDrag();
+    return;
+  }
+  if (e.touches.length > 1) { cancelDrag(); return; }
+  e.preventDefault();                       // 拖拽期间锁住页面滚动
+  drag.row.style.transform = `translateY(${dy}px)`;
+  // 以被拖行中心为准，数出它越过了几行，得到目标插入位置
+  const center = drag.rects[drag.index].top + dy + drag.h / 2;
+  let target = 0;
+  drag.rects.forEach((r, i) => {
+    if (i !== drag.index && center > r.top + r.height / 2) target++;
+  });
+  drag.target = target;
+  const shift = drag.h + drag.gap;
+  drag.rows.forEach((r, i) => {
+    if (i === drag.index) return;
+    let ty = 0;
+    if (drag.index < target && i > drag.index && i <= target) ty = -shift;
+    else if (drag.index > target && i >= target && i < drag.index) ty = shift;
+    r.style.transform = ty ? `translateY(${ty}px)` : '';
+  });
+}, { passive: false });
+
+els.list.addEventListener('touchend', () => finishDrag(true), { passive: true });
+els.list.addEventListener('touchcancel', () => finishDrag(false), { passive: true });
 function removeAt(i) {
   const [it] = items.splice(i, 1);
   if (it) URL.revokeObjectURL(it.url);
@@ -780,11 +888,10 @@ els.gen.onclick = async () => {
     lastUrl = URL.createObjectURL(out.blob);
     lastBlob = out.blob;
     els.resultImg.src = lastUrl;
-    els.viewerImg.src = lastUrl;
 
     const mb = (out.blob.size / 1048576).toFixed(2);
     els.resultMeta.textContent = `${out.w} × ${out.h} px · ${mb} MB · ${format.toUpperCase()}`;
-    els.viewerInfo.textContent = `${out.w} × ${out.h} · ${mb} MB`;
+    lastInfo = `${out.w} × ${out.h} · ${mb} MB`;
     els.resultAside.textContent = `${format.toUpperCase()} · ${mb}MB`;
 
     // 缩放过就如实告诉用户，别让人以为是自己选错了
@@ -811,25 +918,177 @@ els.gen.onclick = async () => {
   }
 };
 
-/* ================= 全屏查看 ================= */
+/* ================= 预览组件（结果长图 / 单张截图共用） =================
+   默认是带边距的浮层卡片，不再占满全屏；打开用 Viewer.open(src, info, alt)。
+   双指缩放只缩放图片本身（1~4 倍），不缩放网页；退出后恢复 1 倍。
+   退出：单击预览图或遮罩、点「完成」、Esc、左右边缘向内滑。 */
+const Viewer = (() => {
+  const SWIPE_EDGE = 24;   // 起手点距离屏幕边缘多少像素内才算边缘滑动
+  const SWIPE_DIST = 70;   // 向内滑动多少像素触发退出
+  const MAX_ZOOM = 4;      // 图片最多放大到 4 倍
+  let vTouch = null;
+  let zoom = 1;            // 当前图片缩放倍率（只作用于 <img>）
+  let pinch = null;        // 双指缩放的起手状态
+
+  function resetZoom() {
+    zoom = 1;
+    pinch = null;
+    els.viewerImg.style.width = '';
+    els.viewerBody.scrollLeft = 0;
+  }
+  function dist(a, b) {
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+  function mid(a, b) {
+    return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+  }
+
+  function open(src, info, alt) {
+    if (!src) return;
+    resetZoom();
+    els.viewerImg.src = src;
+    els.viewerImg.alt = alt || '';
+    els.viewerInfo.textContent = info || '';
+    els.viewer.hidden = false;
+    els.viewerBody.scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+  }
+  function close() {
+    clearTimeout(tapTimer);
+    if (els.viewer.hidden) return;
+    els.viewer.hidden = true;
+    document.body.style.overflow = '';
+    resetZoom();
+  }
+
+  els.viewerClose.onclick = close;
+  // 点遮罩（浮层空白）关闭
+  els.viewer.addEventListener('click', e => { if (e.target === els.viewer) close(); });
+
+  // 预览图：单击关闭（延迟 280ms），双击放大 / 还原
+  let tapTimer = null;
+  const TAP_DELAY = 280;
+  function closeSoon() {
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => { tapTimer = null; close(); }, TAP_DELAY);
+  }
+  function zoomAt(x, y) {
+    const body = els.viewerBody;
+    const rect = body.getBoundingClientRect();
+    const next = zoom > 1.02 ? 1 : 2;          // 双击在 1x 与 2x 之间切换
+    const ratio = next / zoom;
+    const px = x - rect.left;
+    const py = y - rect.top;
+    const cx = body.scrollLeft + px;
+    const cy = body.scrollTop + py;
+    els.viewerImg.style.width = next > 1 ? (body.clientWidth * next) + 'px' : '';
+    void body.scrollWidth;
+    if (next > 1) {
+      body.scrollLeft = cx * ratio - px;
+      body.scrollTop = cy * ratio - py;
+    } else {
+      body.scrollLeft = 0;
+      body.scrollTop = 0;
+    }
+    zoom = next;
+  }
+  els.viewerBody.addEventListener('click', e => {
+    if (tapTimer) {                            // 第二击：取消关闭并切换缩放
+      clearTimeout(tapTimer);
+      tapTimer = null;
+      zoomAt(e.clientX, e.clientY);
+      return;
+    }
+    closeSoon();
+  });
+
+  // 预览打开时拦掉浏览器自身的双指缩放，缩放交给图片自己处理
+  const blockGesture = e => { if (!els.viewer.hidden) e.preventDefault(); };
+  document.addEventListener('gesturestart', blockGesture, { passive: false });
+  document.addEventListener('gesturechange', blockGesture, { passive: false });
+
+  els.viewer.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      vTouch = null;
+      const m = mid(e.touches[0], e.touches[1]);
+      pinch = {
+        scale: zoom, d: dist(e.touches[0], e.touches[1]), mid: m,
+        rect: els.viewerBody.getBoundingClientRect(),
+        left: els.viewerBody.scrollLeft, top: els.viewerBody.scrollTop,
+        base: els.viewerBody.clientWidth || 1,
+      };
+      return;
+    }
+    if (e.touches.length !== 1) { vTouch = null; return; }
+    const touch = e.touches[0];
+    const edge = touch.clientX <= SWIPE_EDGE ? 1
+      : touch.clientX >= window.innerWidth - SWIPE_EDGE ? -1 : 0;
+    vTouch = { x: touch.clientX, y: touch.clientY, edge, fired: false };
+  }, { passive: true });
+
+  els.viewer.addEventListener('touchmove', e => {
+    // 双指：只缩放图片，并阻止浏览器缩放网页
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      vTouch = null;
+      if (!pinch) return;
+      const a = e.touches[0], b = e.touches[1];
+      let next = pinch.scale * (dist(a, b) / pinch.d);
+      next = Math.min(MAX_ZOOM, Math.max(1, next));
+      const ratio = next / pinch.scale;
+      if (Math.abs(ratio - 1) < 0.003) return;
+      const body = els.viewerBody;
+      els.viewerImg.style.width = (pinch.base * next) + 'px';
+      void body.scrollWidth;                      // 强制重排后再定位滚动点
+      const m = mid(a, b);
+      const startX = pinch.mid.x - pinch.rect.left;
+      const startY = pinch.mid.y - pinch.rect.top;
+      const curX = m.x - pinch.rect.left;
+      const curY = m.y - pinch.rect.top;
+      body.scrollLeft = (pinch.left + startX) * ratio - curX;
+      body.scrollTop = (pinch.top + startY) * ratio - curY;
+      zoom = next;
+      return;
+    }
+    if (!vTouch || vTouch.fired) return;
+    if (zoom > 1.02) return;                      // 放大状态下交给原生滑动，不触发边缘退出
+    if (!vTouch.edge) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - vTouch.x;
+    const dy = touch.clientY - vTouch.y;
+    const inward = vTouch.edge === 1 ? dx : -dx;
+    if (inward >= SWIPE_DIST && Math.abs(dy) < 50) {
+      vTouch.fired = true;
+      close();
+    }
+  }, { passive: false });
+
+  els.viewer.addEventListener('touchend', e => {
+    if (pinch && e.touches.length < 2) {
+      pinch = null;
+      if (zoom <= 1.02) resetZoom();              // 缩回原尺寸时彻底复位
+    }
+    if (!e.touches.length) vTouch = null;
+  }, { passive: true });
+  els.viewer.addEventListener('touchcancel', () => {
+    pinch = null;
+    zoom <= 1.02 ? resetZoom() : null;
+    vTouch = null;
+  }, { passive: true });
+
+  return { open, close };
+})();
+
 function openViewer() {
   if (!lastUrl) return;
-  els.viewer.hidden = false;
-  els.viewerBody.scrollTop = 0;
-  document.body.style.overflow = 'hidden';
-}
-function closeViewer() {
-  els.viewer.hidden = true;
-  document.body.style.overflow = '';
+  Viewer.open(lastUrl, lastInfo, t('viewer_alt'));
 }
 els.resultThumb.onclick = openViewer;
 els.resultThumb.onkeydown = e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openViewer(); }
 };
-els.viewerClose.onclick = closeViewer;
-els.viewerBody.onclick = e => { if (e.target === els.viewerBody) closeViewer(); };
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !els.viewer.hidden) closeViewer();
+  if (e.key === 'Escape') Viewer.close();
 });
 
 /** 文件名：源文件名（首张）+ 时间戳，避免重复 */

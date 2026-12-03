@@ -187,3 +187,30 @@ test('删除全部图片后回到初始态', { skip }, async () => {
 
   dom.window.close();
 });
+
+test('点击缩略图用预览组件打开单图，点完成或遮罩关闭', { skip }, async () => {
+  const dom = await loadApp();
+  const { window } = dom;
+  const doc = window.document;
+  await pickFiles(window, ['01', '02']);
+  await new Promise((r) => setTimeout(r, 400));
+
+  const viewer = doc.getElementById('viewer');
+  assert.equal(viewer.hidden, true, '默认不显示预览');
+
+  const thumbs = doc.querySelectorAll('#list .item .thumb');
+  thumbs[1].click();
+  assert.equal(viewer.hidden, false, '点缩略图应打开预览');
+  assert.equal(doc.getElementById('viewerImg').getAttribute('src'), 'blob:fake2',
+    '预览应显示对应截图');
+
+  doc.getElementById('viewerClose').click();
+  assert.equal(viewer.hidden, true, '点完成应关闭预览');
+
+  thumbs[1].click();
+  assert.equal(viewer.hidden, false, '再次打开预览');
+  viewer.click();                       // 点遮罩空白处
+  assert.equal(viewer.hidden, true, '点遮罩应关闭预览');
+
+  dom.window.close();
+});
