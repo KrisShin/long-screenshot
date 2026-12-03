@@ -1,0 +1,24 @@
+name: Deploy Cloudflare Pages on tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Pages build
+        env:
+          CF_PAGES_HOOK_JIETU: ${{ secrets.CF_PAGES_HOOK_JIETU }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CF_PAGES_HOOK_JIETU" ]; then
+            echo "::error::CF_PAGES_HOOK_JIETU is not configured"
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$CF_PAGES_HOOK_JIETU" > /dev/null
