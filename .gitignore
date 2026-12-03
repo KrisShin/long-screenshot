@@ -18,3 +18,4 @@ arrow_zoom.png
 # 测试用的真实截图素材：只在本地，绝不入库
 testdata/
 tests/fixtures/
+bench/out/

@@ -107,23 +107,32 @@ test('layout 上盖下：A 底栏被裁，最后一张保留自身底栏', () =>
   assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [30, 70]]);
 });
 
-test('layout 下盖上：A 底栏被裁掉，B 的起点随之左移，接缝不重复不丢行', () => {
+test('layout 下盖上：B 从顶带下沿开始，接缝落在 d+顶带', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
-  const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'over' }];
+  const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'over', topChrome: 15 }];
   const L = C.layout(dims, offs, 0);
   assert.equal(L.height, 160); // 200 - 40 + 0：B 保留自身底栏
-  // d=60, Btop=15, A 底栏 10 → A 到 65，B 从 65-60=5 画到 100。
+  // d=60, 顶带 15 → A 画到 60+15=75，B 从 15 画到 100。
   // 恒等式 start[j] === end[j-1] - d 必须成立，否则接缝处会重复或断裂。
-  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 65], [5, 95]]);
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 75], [15, 85]]);
 });
 
-test('layout 下盖上：cutBottom 真的生效（早先只在 under 分支起作用）', () => {
+test('layout 下盖上：B 的起点是顶带，不再减去上图底栏（v15 修复重复状态栏）', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
-  const mk = cut => C.layout(dims, [{ cutBottom: cut }, { overlap: 40, cutBottom: 10, dir: 'over' }], 0);
-  const a = mk(0), b = mk(20);
-  assert.notDeepEqual(a.rows, b.rows, 'cutBottom 变化必须改变下盖上的排布');
-  assert.equal(b.rows[0].drawH, 55); // 60 + 15 - 20
-  assert.equal(b.rows[1].srcY, -5 < 0 ? 0 : -5); // 被 clamp 到 0
+  // 旧实现 start=Btop-Bbot=15-10=5，会把 B 的状态栏/header 画进成品。
+  // 现在 B 必须从 15 开始，且上图底栏高度不改变正常接缝的位置。
+  const mk = top => C.layout(dims, [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'over', topChrome: top }], 0);
+  assert.equal(mk(15).rows[1].srcY, 15);
+  assert.equal(mk(25).rows[1].srcY, 25);
+  assert.equal(mk(15).rows[0].drawH, 75);
+});
+
+test('layout 下盖上：内容区没有真正重叠时，A 到内容底、B 从内容顶直接接上', () => {
+  const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
+  // ov=5，顶带 15 + 底带 10 = 25 > 5：重叠量还不够两张图的 chrome 带高
+  const offs = [{ cutBottom: 10 }, { overlap: 5, cutBottom: 10, dir: 'over', topChrome: 15 }];
+  const L = C.layout(dims, offs, 0);
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [15, 85]]);
 });
 
 test('layout 单张图不裁底栏（没有拼接时裁了会丢内容）', () => {
@@ -234,4 +243,97 @@ test('重叠完全落在固定 chrome 带内时判不匹配（作者栏互相看
   const b = makeFrame(W, H, (x, y) => (y < 60 ? 200 : texture(x, y + 5000)));
   const r = C.detectOverlap(a, b, {}, {});
   assert.equal(r.ok, false, '重叠区全是固定顶栏，内容区毫无对应，不能算匹配');
+});
+
+/* ================= v15：会话级结构分类 ================= */
+
+test('chromeProfile：跨对投票量出顶带/底带（含毛玻璃底栏的边缘判据）', () => {
+  const W = 180, H = 300;
+  const chrome = { top: 45, bottom: 30 };
+  const d = 60;
+  const { a, b } = makePair(W, H, d, pattern, chrome);
+  const p = C.chromeProfile([a, b], [H - d]);
+  assert.ok(Math.abs(p.topRows - 45) <= 4, `topRows=${p.topRows}`);
+  assert.ok(Math.abs(p.bottomRows - 30) <= 4, `bottomRows=${p.bottomRows}`);
+  assert.equal(p.topKind, 'header');
+  assert.equal(p.bottomKind, 'dock');
+  assert.equal(p.type, 'top+bottom');
+});
+
+test('chromeProfile：纯信息流（无底带、无 header 差异）也能给出合理结构', () => {
+  const W = 180, H = 300;
+  const { a, b } = makePair(W, H, 60, pattern, { top: 0, bottom: 0 });
+  const p = C.chromeProfile([a, b], [240]);
+  assert.ok(p.topRows <= 4, `topRows=${p.topRows}`);
+  assert.equal(p.bottomKind, 'none');
+});
+
+test('refineSeams：正确重叠保持不变，并把错误重叠吸附回真值', () => {
+  const W = 180, H = 300, d = 60;
+  const { a, b } = makePair(W, H, d, pattern, { top: 45, bottom: 30 });
+  const p = C.chromeProfile([a, b], [H - d]);
+  const ok = C.refineSeams([a, b], [H - d], p);
+  assert.equal(ok.seams[0].noOverlap, false);
+  assert.ok(Math.abs(ok.overlaps[0] - (H - d)) <= 4, `ov=${ok.overlaps[0]}`);
+  // 给一个偏差 15 行的检测值，复核应该吸附回去
+  const off = C.refineSeams([a, b], [H - d + 15], p);
+  assert.ok(Math.abs(off.overlaps[0] - (H - d)) <= 4, `吸附后 ov=${off.overlaps[0]}`);
+});
+
+test('refineSeams：两张内容不重叠的图判 noOverlap，交由布局首尾相接', () => {
+  const W = 180, H = 300;
+  const a = makeFrame(W, H, (x, y) => (y < 45 ? 200 : texture(x, y + 17)));
+  const b = makeFrame(W, H, (x, y) => (y < 45 ? 200 : texture(x, y + 3000)));
+  const p = C.chromeProfile([a, b], [200]);
+  const r = C.refineSeams([a, b], [200], p);
+  assert.equal(r.seams[0].noOverlap, true, `med=${r.seams[0].med}`);
+  assert.equal(r.overlaps[0], 0);
+});
+
+test('chromeProfile：悬浮 dock 不在底边、其下仍有内容时也能测出浮层顶（液态玻璃）', () => {
+  // ChatGPT 形态：输入胶囊 + 回到底部按钮悬浮在内容之上，胶囊下面还有内容。
+  // 静态浮层画在 y 300..360，360..400 仍是滚动内容；底边往上数会先遇到内容。
+  const W = 180, H = 400, d = 80;
+  const overlay = { top: 300, bottom: 360 };
+  // 平滑斜纹内容：有纹理但几乎没有强边缘，避免旧「整行边缘重合」判据误判
+  function glyph(x, y) { return (x + y * 2) % 256; }
+  function frame(off) {
+    return makeFrame(W, H, (x, y) => {
+      if (y >= overlay.top && y < overlay.bottom) {
+        // 静态“胶囊”：固定位置的强边缘（每 12px 一条）
+        return (x % 24) < 12 ? 220 : 30;
+      }
+      return glyph(x, y + off);
+    });
+  }
+  const a = frame(0), b = frame(d);
+  const p = C.chromeProfile([a, b], [H - d]);
+  // 浮层顶 = H - 300 = 100，Jaccard 判据 + 留白 → 约 110
+  assert.ok(p.bottomRows >= 95, `bottomRows=${p.bottomRows} 应覆盖整个悬浮胶囊`);
+  assert.ok(p.bottomRows <= 135, `bottomRows=${p.bottomRows} 不应过度吞掉内容`);
+  assert.equal(p.bottomKind, 'dock');
+});
+
+test('scanOverlap 纹理加权：空白区对齐不能抢走真实接缝', () => {
+  // 上方 2/3 是纹理内容，下方 1/3 是纯黑留白；真实重叠 ov=H-d。
+  // 旧扫描会在留白区找到 diff=0 的假峰，新扫描要求有效纹理行。
+  const W = 180, H = 420, d = 100;
+  function frame(off) {
+    return makeFrame(W, H, (x, y) => {
+      const doc = y + off;
+      if (doc >= 280) return 0;           // 文档下半段是大片留白
+      return texture(x, doc);
+    });
+  }
+  const a = frame(0), b = frame(d);
+  const r = C.detectOverlap(a, b);
+  assert.equal(r.ok, true, `应命中，实际 ${r.reason}`);
+  assert.ok(Math.abs(r.overlap - (H - d)) <= 8, `o=${r.overlap}, 期望≈${H - d}`);
+});
+
+test('layout 无重叠直连：B 从首行内容 entryTop 起画，避免切掉字头', () => {
+  const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
+  const offs = [{ cutBottom: 10 }, { overlap: 0, cutBottom: 10, dir: 'over', topChrome: 15, entryTop: 10 }];
+  const L = C.layout(dims, offs, 0);
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [10, 90]]);
 });

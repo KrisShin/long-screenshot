@@ -81,6 +81,71 @@
     chromeMaxRatio: 0.30,     // 单侧 chrome 最多占图高比例
     chromeMinContentRatio: 0.45, // 探测出的内容区至少要有这么高，否则不可信
 
+    // 会话级 chrome 分类（v15）。
+    //
+    // 逐对探测的 chrome 会被动态元素（时间数字、转圈 icon、动画）打断，
+    // 同一组里忽高忽低（实测微信文章一组 72~152 行）。而一组截图来自同一个
+    // App 的同一个页面，顶部/底部固定带是**会话级常量**。于是改成跨所有相邻对
+    // 做行级投票：
+    //   静态行 = 该行在多数相邻对里「零位移匹配」或「平坦」。
+    // 从边缘往里走，遇到连续 gap 行不满足投票比就停。
+    // 实测 8 组：顶部带全部落在真实 header 下沿 ±4 行内。
+    //
+    // 底栏额外加「边缘重合」判据：毛玻璃/半透明 dock 的背景随内容滚动而变，
+    // 零位移灰度差永远 > 6（IT之家实测只有最底部 6 行通过），但 dock 里的
+    // 图标和文字边缘位置固定，水平梯度在多数帧里重合。两个判据取较大者。
+    chromeVoteRatio: 0.6,     // 一行被判定为静态，需要多少比例的相邻对同意
+    chromeGapRows: 4,         // 静态带内允许的连续「非静态」行数（容动画/时间）
+    chromePadRatio: 0.006,    // 分类带顶部额外留白（宁可多跳几行，由 A 补上）
+    chromeEdgeThr: 25,        // 水平梯度强度阈值（边缘重合判据）
+    chromeEdgeRatio: 0.06,    // 边缘重合率阈值
+    chromeEdgeRun: 8,         // 边缘带最少连续行数
+    chromeEdgeSimplify: 0.20, // 边缘判据只在距图底这么高的范围内找 dock
+    chromeHeaderFactor: 1.05, // 顶部带 > 状态栏基线×该系数 → 判定含 header
+    chromeStatusBase: 0.11,   // iPhone 状态栏高度经验基线（占图高）
+
+    // 悬浮 UI 的「边缘 Jaccard」判据（v15.1，ChatGPT 液态玻璃实测驱动）。
+    //
+    // 液态玻璃的输入胶囊和「回到底部」按钮都**悬浮在内容之上**，
+    // 而且胶囊下面还有内容——底边往上数固定行数永远测不到它们：
+    // ChatGPT 实测只测到胶囊里的文字 82 行，真实浮层顶在 160 行。
+    // 但固定 UI 的图标/文字边缘位置不变：把每行强边集合做 Jaccard
+    //（重合边/并集边），小图标即使只占整行 3%，J 仍可达 0.4~0.9；
+    // 滚动内容在同一行的强边位置不同，J 接近 0。
+    // 取底部区域里最高的一段固定边带（+ 圆角/胶囊留白），就是整个底浮层的顶。
+    chromeJacThr: 25,         // 强边阈值（水平梯度）
+    chromeJacMin: 0.30,       // 一行的边缘 Jaccard 达到该值才算固定 UI
+    chromeJacMinEdges: 8,     // 并集强边太少（<8 列）时不算，J 无统计意义
+    chromeJacRun: 3,          // 连续多少行才算一段固定 UI
+    chromeJacGap: 1,          // 段内允许的断行
+    chromeJacMarginRatio: 0.025, // 固定边带上方额外留白（覆盖圆角/阴影）
+    chromeJacZone: 0.25,      // 只在距边缘这么高的范围内找浮层
+
+    // 接缝复核与吸附（v15）。
+    //
+    // 全区间扫描在深色长文里会被大片留白骗到：微信文章实测有一条接缝
+    // 扫出 414（缩略图行），但接缝处正是两段文字的边界，真实重叠更小/根本
+    // 不重叠，按 414 拼接会吃掉正文。因此检测出重叠后，还要在**接缝处**
+    // 用「有纹理的行」复核一次：
+    //   - 比较区间只能是 [顶带下沿, min(ov-底带, ...)]：A 的底带以上才有内容；
+    //   - 两边都平坦的行弃权（纯黑留白对不上不说明问题）；
+    //   - 在 ±半径内找使「逐行差中位数」最小的重叠量（亚像素错位会放大差值，
+    //     所以只认极小值的位置，不认绝对值）；
+    //   - 最优中位数仍高于门槛 → 判定两张图内容上并不重叠，直接首尾相接。
+    // 实测 8 组 44 张：正确接缝最优中位数 0.0~9.8，两条不重叠的接缝 22~27，
+    // 3 倍间隔；吸附把微信聊天那条 618 修正到 413（真实值约 412.5）。
+    seamVerify: true,
+    seamBandRows: 100,        // 接缝复核窗口行数
+    seamMinRows: 4,           // 有纹理行少于该数 → 证据不足，保留原值
+    seamSearchRadius: 24,     // 吸附搜索半径（行）
+    seamSnapGate: 16,         // 最优中位数高于此值 → 判定无内容重叠
+    // 部分网页滚动位置是亚像素的，同一处文字在两张截图里差半行，
+    // 密集文本的行差中位数会到 15~21（ChatGPT 实测 pair3/pair5）。
+    // 这种接缝在整数行上仍有一个**很深的极小值**（邻域中位数 50~80），
+    // 而真正不重叠的接缝是平的（邻域 28~34，最优 22~28）。
+    // 所以除了绝对门槛，再加一条「锐度」判据：最优 <= 邻域中位数 × 该比例。
+    seamSharpRatio: 0.6,
+
     // 平坦块不算证据：深色主题/纯色背景里大片像素完全相同，
     // 任意两个重叠量在那一片上灰度差都是 0，会造出 median=0、score≈3 的
     // 「完美匹配」假峰。实测 8 张深色文章页截图，非相邻对里有 38 个这样的
@@ -232,6 +297,378 @@
     return { top: top, bottom: H - bot, bottomRows: bot };
   }
 
+  /**
+   * 会话级结构分类（v15）。
+   *
+   * 一组截图来自同一个 App 的同一个页面，顶部 / 底部固定带（chrome）是常量，
+   * 而逐对探测会被动态元素（时间、转圈图标、动画）打断，忽高忽低。
+   * 这里跨所有相邻对做行级投票，并把两条独立证据取较大者：
+   *
+   *   1) 零位移稳定带：同一行在多数相邻对里零位移重合（或整行平坦）。
+   *      固定 chrome 在滚动时不动，内容行在同一 y 上不是同一处内容。
+   *   2) 滚动映射下的内容首行：B 的第 y 行与 A 的第 (H-ov+y) 行匹配 → 内容。
+   *      第一个满足的 y 就是内容区上沿。
+   *
+   * 为什么要取较大者：iOS 26 的毛玻璃 header 会把下层内容透出来，
+   * 滚动映射会「看穿」header，把内容首行判得偏上（微信聊天 118 vs 真实 140）；
+   * 而零位移投票在 header 下沿有下边框/阴影时会略偏下。
+   * 两者取 max 后，8 组实测顶部带全部覆盖真实 header（宁可多跳几行，由 A 的像素补上）。
+   *
+   * 底栏：半透明 dock（IT之家实测）背景随内容变，零位移灰度差永远 > 6，
+   * 只有最底部 6 行通过；但 dock 内图标/文字的水平边缘位置固定，多数帧重合。
+   * 两个判据取较大者。
+   *
+   * @param images   同尺寸灰度图数组 [{width,height,data}]
+   * @param overlaps 相邻对重叠量（与 images 同一坐标系，长度 n-1，可空）
+   * @returns {topRatio, bottomRatio, topRows, bottomRows, topKind, bottomKind, type}
+   */
+  function chromeProfile(images, overlaps, opts) {
+    var o = {};
+    for (var k in DEFAULTS) o[k] = DEFAULTS[k];
+    if (opts) for (var k2 in opts) o[k2] = opts[k2];
+
+    var none = {
+      topRows: Math.round(o.contentTopRatio * (images && images[0] ? images[0].height : 0)),
+      bottomRows: 0,
+      topRatio: o.contentTopRatio, bottomRatio: 0,
+      topKind: 'status', bottomKind: 'none', type: 'plain'
+    };
+    var n = images && images.length;
+    if (!n || !images[0] || !images[0].data) return none;
+    var W = images[0].width, H = images[0].height;
+    for (var z = 1; z < n; z++) {
+      if (!images[z] || images[z].width !== W || images[z].height !== H || !images[z].data) return none;
+    }
+    none.topRows = Math.round(o.contentTopRatio * H);
+    none.topRatio = o.contentTopRatio;
+    if (n < 2) return none;
+
+    var colStep = 4;
+    var pairs = n - 1;
+
+    function rowStat(A, B, y) {
+      var d = 0, close = 0, cnt = 0;
+      for (var x = 0; x < W; x += colStep) {
+        var v = Math.abs(A[y * W + x] - B[y * W + x]);
+        d += v; if (v < 8) close++; cnt++;
+      }
+      return { mean: d / cnt, close: close / cnt };
+    }
+    function rowTex(A, y) {
+      var s = 0, s2 = 0, cnt = 0;
+      for (var x = 0; x < W; x += 2) { var v = A[y * W + x]; s += v; s2 += v * v; cnt++; }
+      var m = s / cnt;
+      return s2 / cnt - m * m;
+    }
+    function rowDiffCross(A, ay, B, by) {
+      var d = 0, cnt = 0;
+      for (var x = 0; x < W; x += colStep) { d += Math.abs(A[ay * W + x] - B[by * W + x]); cnt++; }
+      return d / cnt;
+    }
+    function edgeCoincide(A, B, y) {
+      var both = 0, cnt = 0;
+      for (var x = 0; x < W - 1; x++) {
+        var ea = Math.abs(A[y * W + x + 1] - A[y * W + x]) > o.chromeEdgeThr;
+        var eb = Math.abs(B[y * W + x + 1] - B[y * W + x]) > o.chromeEdgeThr;
+        if (ea && eb) both++;
+        cnt++;
+      }
+      return both / cnt;
+    }
+    // 边缘 Jaccard：强边集合的重合度。相比「整行重合率」，小图标也能被看见。
+    function edgeJaccard(A, B, y) {
+      var both = 0, any = 0;
+      for (var x = 0; x < W - 1; x++) {
+        var ea = Math.abs(A[y * W + x + 1] - A[y * W + x]) > o.chromeJacThr;
+        var eb = Math.abs(B[y * W + x + 1] - B[y * W + x]) > o.chromeJacThr;
+        if (ea && eb) both++;
+        if (ea || eb) any++;
+      }
+      return any >= o.chromeJacMinEdges ? both / any : 0;
+    }
+    function jacRuns(vals, len) {
+      var runs = [], st = -1, miss = 0;
+      for (var i = 0; i < len; i++) {
+        if (vals[i] >= o.chromeJacMin) { if (st < 0) st = i; miss = 0; }
+        else if (st >= 0) {
+          miss++;
+          if (miss > o.chromeJacGap) {
+            var end = i - miss;
+            if (end - st + 1 >= o.chromeJacRun) runs.push([st, end]);
+            st = -1; miss = 0;
+          }
+        }
+      }
+      if (st >= 0 && len - 1 - st + 1 >= o.chromeJacRun) runs.push([st, len - 1]);
+      return runs;
+    }
+
+    // ---- 顶部证据 1：跨对零位移投票 ----
+    var maxTop = Math.min(Math.round(H * o.chromeMaxRatio), H - 2);
+    var staticVote = new Array(maxTop);
+    for (var y = 0; y < maxTop; y++) {
+      var vote = 0;
+      for (var i = 1; i < n; i++) {
+        var st = rowStat(images[i - 1].data, images[i].data, y);
+        if (st.mean < o.chromeRowDiff || st.close > 0.55) vote++;
+      }
+      staticVote[y] = vote / pairs;
+    }
+    function walkBand(arr, ratio, gap) {
+      var last = -1, miss = 0;
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i] >= ratio) { last = i; miss = 0; }
+        else { miss++; if (miss > gap) break; }
+      }
+      return last + 1;
+    }
+    var stableTop = walkBand(staticVote, o.chromeVoteRatio, o.chromeGapRows);
+
+    // ---- 顶部证据 2：滚动映射下的内容首行 ----
+    var mappedTop = 0;
+    if (overlaps && overlaps.length === pairs) {
+      var firstContent = -1;
+      for (var y2 = 0; y2 < maxTop; y2++) {
+        var ev = 0;
+        for (var j = 1; j < n; j++) {
+          var ov = overlaps[j - 1];
+          if (!(ov > 0) || ov >= H) continue;
+          var d = H - Math.round(ov);
+          if (y2 + d >= H) continue;
+          var d0 = rowDiffCross(images[j - 1].data, y2, images[j].data, y2);
+          var dS = rowDiffCross(images[j - 1].data, y2 + d, images[j].data, y2);
+          var tex = (rowTex(images[j - 1].data, y2 + d) + rowTex(images[j].data, y2)) / 2;
+          // 有纹理的内容行才算证据；平坦行两边都可能是纯色，会误判
+          if (tex > 8 && dS < 12 && dS < d0 * 0.7) ev++;
+        }
+        if (ev / pairs >= 0.6) { firstContent = y2; break; }
+      }
+      mappedTop = firstContent > 0 ? firstContent : 0;
+    }
+
+    // ---- 底栏证据 1：严格零位移带 ----
+    var maxBot = Math.min(Math.round(H * o.chromeMaxRatio), H - 2);
+    var botStrict = new Array(maxBot);
+    for (var k = 0; k < maxBot; k++) {
+      var yb = H - 1 - k, vote2 = 0;
+      for (var i2 = 1; i2 < n; i2++) {
+        var st2 = rowStat(images[i2 - 1].data, images[i2].data, yb);
+        if (st2.mean < o.chromeRowDiff) vote2++;
+      }
+      botStrict[k] = vote2 / pairs;
+    }
+    var strictBot = walkBand(botStrict, 0.999, 2);
+
+    // ---- 底栏证据 2：边缘重合带（半透明 dock） ----
+    var edgeBot = 0;
+    var edgeLimit = Math.min(maxBot, Math.round(H * o.chromeEdgeSimplify));
+    if (edgeLimit > 0) {
+      var edgeVal = new Array(edgeLimit);
+      for (var k2 = 0; k2 < edgeLimit; k2++) {
+        var ye = H - 1 - k2, s = 0;
+        for (var i3 = 1; i3 < n; i3++) s += edgeCoincide(images[i3 - 1].data, images[i3].data, ye);
+        edgeVal[k2] = s / pairs;
+      }
+      // 平滑，避免单行噪声把带切断
+      var sm = new Array(edgeLimit);
+      for (var k3 = 0; k3 < edgeLimit; k3++) {
+        var sum = 0, cnt2 = 0;
+        for (var q = -3; q <= 3; q++) {
+          var kk = k3 + q;
+          if (kk >= 0 && kk < edgeLimit) { sum += edgeVal[kk]; cnt2++; }
+        }
+        sm[k3] = sum / cnt2;
+      }
+      // 从底往上找最靠下的、长度 ≥ chromeEdgeRun 的高边缘带，取其上沿
+      var run = 0;
+      for (var k4 = 0; k4 < edgeLimit; k4++) {
+        if (sm[k4] >= o.chromeEdgeRatio) { run++; if (run >= o.chromeEdgeRun) edgeBot = k4 + 1; }
+        else run = 0;
+      }
+    }
+
+    // ---- 底部证据 3：悬浮 UI 的边缘 Jaccard ----
+    // 液态玻璃/悬浮按钮不在底边、下面还有内容，前两条判据都够不到；
+    // 取底部区域里最靠上的一段固定边带（图标/文字边缘逐帧重合），
+    // 加上圆角/阴影留白，作为整个底浮层的顶。
+    var jacTop = 0, jacBot = 0;
+    var jacMargin = Math.max(4, Math.round(H * o.chromeJacMarginRatio));
+    var jacZone = Math.min(maxBot, Math.round(H * o.chromeJacZone));
+    if (jacZone > 0) {
+      var jt = new Array(jacZone), jb = new Array(jacZone);
+      for (var yj = 0; yj < jacZone; yj++) {
+        var stJ = 0, sbJ = 0;
+        for (var i4 = 1; i4 < n; i4++) {
+          stJ += edgeJaccard(images[i4 - 1].data, images[i4].data, yj);
+          sbJ += edgeJaccard(images[i4 - 1].data, images[i4].data, H - 1 - yj);
+        }
+        jt[yj] = stJ / pairs;
+        jb[yj] = sbJ / pairs;
+      }
+      var runsT = jacRuns(jt, jacZone);
+      var runsB = jacRuns(jb, jacZone);
+      // 顶部取最靠下的一段（header 的按钮/标题），底部取最靠上的一段（悬浮按钮）
+      if (runsT.length) jacTop = runsT[runsT.length - 1][1] + 1 + jacMargin;
+      if (runsB.length) jacBot = runsB[runsB.length - 1][1] + 1 + jacMargin;
+    }
+
+    var topRows = Math.max(stableTop, mappedTop, Math.min(maxTop, jacTop));
+    topRows = Math.min(maxTop, topRows + Math.round(H * o.chromePadRatio));
+    var bottomRows = Math.min(maxBot, Math.max(strictBot, edgeBot, Math.min(maxBot, jacBot)));
+    var topRatio = topRows / H, bottomRatio = bottomRows / H;
+
+    // 分类：顶部带显著高于状态栏基线 → 含 header
+    var statusBase = Math.round(H * o.chromeStatusBase);
+    var topKind = topRows > statusBase * o.chromeHeaderFactor ? 'header' : 'status';
+    var bottomKind = bottomRows >= Math.max(4, Math.round(H * 0.015)) ? 'dock' : 'none';
+    var type;
+    if (topKind === 'header' && bottomKind === 'dock') type = 'top+bottom';
+    else if (topKind === 'header') type = 'top';
+    else if (bottomKind === 'dock') type = 'status+bottom';
+    else type = 'status';
+
+    return {
+      topRows: topRows, bottomRows: bottomRows,
+      topRatio: topRatio, bottomRatio: bottomRatio,
+      topKind: topKind, bottomKind: bottomKind, type: type,
+      stableTop: stableTop, mappedTop: mappedTop, strictBot: strictBot, edgeBot: edgeBot,
+      jacTop: jacTop, jacBot: jacBot,
+      pairs: pairs
+    };
+  }
+
+  /**
+   * 接缝带统计：把「B 的第 y 行」与「A 的第 (y+H-ov) 行」逐行比较，
+   * 只看 [顶带下沿, ov-底带] 之间、至少一侧有纹理的行。
+   * 返回 { med, pass, n }：逐行平均灰度差的中位数 / 差 <8 的行占比 / 有效行数。
+   */
+  function seamBand(A, B, W, H, ov, top, bottomRows, maxRows, o) {
+    var d = H - ov;
+    var end = Math.min(H - 6, ov - bottomRows, top + maxRows);
+    var vals = [];
+    for (var y = top; y < end; y++) {
+      var ay = y + d;
+      if (ay >= H - 6) break;
+      // 平坦行弃权：纯色留白在两边都是常数，差为 0 只能证明「都没内容」
+      if (rowVar(A, W, ay) < o.flatMinVar && rowVar(B, W, y) < o.flatMinVar) continue;
+      var rd = 0, c = 0;
+      for (var x = 0; x < W; x += 2) { rd += Math.abs(A[ay * W + x] - B[y * W + x]); c++; }
+      vals.push(rd / c);
+    }
+    vals.sort(function (a, b) { return a - b; });
+    var pass = 0;
+    for (var i = 0; i < vals.length; i++) if (vals[i] < 8) pass++;
+    return {
+      n: vals.length,
+      med: vals.length ? vals[vals.length >> 1] : Infinity,
+      pass: vals.length ? pass / vals.length : 0
+    };
+  }
+
+  function rowVar(D, W, y) {
+    var s = 0, s2 = 0, n = 0;
+    for (var x = 0; x < W; x += 2) { var v = D[y * W + x]; s += v; s2 += v * v; n++; }
+    var m = s / n;
+    return s2 / n - m * m;
+  }
+
+  /**
+   * 找一张图在顶带附近的第一行「有纹理的内容」。
+   * 直连（两张图没有重叠）时从这一行开始画，避免顶带留白/测量误差把
+   * 首行文字的上半截切掉。顶带本身是按静态 UI 测的，不一定等于内容首行。
+   */
+  function entryRow(gray, topRows, opts) {
+    if (!gray || !gray.data) return null;
+    var o = {};
+    for (var k in DEFAULTS) o[k] = DEFAULTS[k];
+    if (opts) for (var k2 in opts) o[k2] = opts[k2];
+    var W = gray.width, H = gray.height;
+    var lo = Math.max(0, Math.round(topRows) - Math.round(H * 0.008));
+    var hi = Math.min(H - 1, Math.round(topRows) + Math.round(H * 0.06));
+    for (var y = lo; y <= hi; y++) {
+      if (rowVar(gray.data, W, y) > o.flatMinVar) return y;
+    }
+    return null;
+  }
+
+  /**
+   * 会话级接缝复核：对每对相邻图的检测重叠量做接缝处复核 + 吸附。
+   * @param images   同尺寸灰度图数组
+   * @param overlaps 检测坐标系下的重叠量数组（长度 n-1）
+   * @param profile  chromeProfile 的返回值
+   * @returns { overlaps: number[], seams: [{raw, overlap, med, n, noOverlap, verified}] }
+   */
+  function refineSeams(images, overlaps, profile, opts) {
+    var o = {};
+    for (var k in DEFAULTS) o[k] = DEFAULTS[k];
+    if (opts) for (var k2 in opts) o[k2] = opts[k2];
+
+    var n = images.length;
+    var out = { overlaps: [], seams: [] };
+    if (!n || n < 2 || !profile) {
+      out.overlaps = (overlaps || []).slice();
+      return out;
+    }
+    var W = images[0].width, H = images[0].height;
+    var top = Math.round(profile.topRatio * H);
+    var bot = Math.round(profile.bottomRows || 0);
+
+    for (var i = 1; i < n; i++) {
+      var raw = Math.round(overlaps[i - 1] || 0);
+      var rec = { raw: raw, overlap: raw, med: null, n: 0, pass: 0, noOverlap: false, verified: false };
+      if (!(raw > 0) || raw >= H - 8) {
+        rec.overlap = 0; rec.noOverlap = true; rec.med = Infinity;
+        out.overlaps.push(0); out.seams.push(rec); continue;
+      }
+      // 内容区互不覆盖：顶带 + 底带已经吃掉整个重叠量
+      if (raw <= top + bot) {
+        rec.overlap = 0; rec.noOverlap = true; rec.med = Infinity;
+        out.overlaps.push(0); out.seams.push(rec); continue;
+      }
+      if (!o.seamVerify) { out.overlaps.push(raw); out.seams.push(rec); continue; }
+
+      var A = images[i - 1].data, B = images[i].data;
+      var lo = Math.max(top + bot + 1, raw - o.seamSearchRadius);
+      var hi = Math.min(H - 16, raw + o.seamSearchRadius);
+      var best = null;
+      var meds = {};
+      for (var ov = lo; ov <= hi; ov++) {
+        var st = seamBand(A, B, W, H, ov, top, bot, o.seamBandRows, o);
+        if (st.n < o.seamMinRows) continue;
+        meds[ov] = st.med;
+        if (!best || st.med < best.med || (st.med === best.med && Math.abs(ov - raw) < Math.abs(best.ov - raw))) {
+          best = { ov: ov, med: st.med, n: st.n, pass: st.pass };
+        }
+      }
+      if (!best) {
+        // 证据不足（接缝处全是留白）：保留原值，由检测层自己的置信度决定
+        out.overlaps.push(raw); out.seams.push(rec); continue;
+      }
+      // 亚像素滚动：最优中位数可能偏高，但只要它相对邻域是一个「深坑」，
+      // 就说明这里确实对上了；真正不重叠的接缝是平的。
+      var neighbor = Infinity;
+      for (var ov2 = Math.max(lo, best.ov - 4); ov2 <= Math.min(hi, best.ov + 4); ov2++) {
+        if (Math.abs(ov2 - best.ov) < 2) continue;
+        if (meds[ov2] != null && meds[ov2] < neighbor) neighbor = meds[ov2];
+      }
+      rec.med = best.med; rec.n = best.n; rec.pass = best.pass;
+      rec.neighbor = isFinite(neighbor) ? neighbor : null;
+      rec.sharp = isFinite(neighbor) && best.med <= o.seamSharpRatio * neighbor;
+      if (best.med <= o.seamSnapGate || rec.sharp) {
+        rec.overlap = best.ov;
+        rec.verified = best.ov !== raw;
+        out.overlaps.push(best.ov);
+      } else {
+        // 接缝处怎么对都对不上：两张图内容上并不重叠（换页 / 滚动跨过了一屏）
+        rec.overlap = 0;
+        rec.noOverlap = true;
+        out.overlaps.push(0);
+      }
+      out.seams.push(rec);
+    }
+    return out;
+  }
+
   function failure(reason, extra) {
     var r = { ok: false, overlap: 0, reason: reason, lowConfidence: true };
     if (extra) for (var k in extra) r[k] = extra[k];
@@ -258,12 +695,35 @@
     // 真机 5 张淘宝聊天截图实测：真值 ov≈775 被误判成 247，选中的窗口只有 12 行
     // 且全部落在白色输入框里。加上该项后 4 条接缝全部命中真值（775/749/879/639）。
     var minRows = Math.max(16, Math.round((bottom - top) * o.scanMinRowsRatio));
-    for (var ov = minOv; ov <= maxOv; ov += step) {
+    // 行纹理预计算：扫描只统计「至少一侧有纹理」的行。深色长文/聊天页的
+    // 大片留白在任意重叠量上都给出 0 差，会把空白区选成接缝（实测 ChatGPT
+    // 一条接缝因此漏掉 400 行真实重叠）。
+    var texA = new Float32Array(H), texB = new Float32Array(H);
+    for (var ty = 0; ty < H; ty++) {
+      texA[ty] = rowVar(a, W, ty);
+      texB[ty] = rowVar(b, W, ty);
+    }
+    function windowScore(ov) {
       var aTop = H - ov;
       var lo = top, hi = Math.min(ov, bottom, bottom - aTop);
-      if (hi - lo < minRows) continue;
-      var d = regionDiff(a, b, W, 0, aTop + lo, 0, lo, W, hi - lo, o);
-      coarse.push({ ov: ov, score: d });
+      if (hi - lo < minRows) return Infinity;
+      var sum = 0, n = 0;
+      for (var y = lo; y < hi; y += 2) {
+        if (texA[aTop + y] < o.flatMinVar && texB[y] < o.flatMinVar) continue;
+        var rd = 0, c = 0;
+        for (var x = 0; x < W; x += 4) {
+          rd += Math.abs(a[(aTop + y) * W + x] - b[y * W + x]);
+          c++;
+        }
+        sum += rd / c; n++;
+      }
+      // 有效纹理行不足：这一处没有证据，不能靠空白区拿满分
+      if (n < Math.max(8, Math.round((hi - lo) * 0.12))) return Infinity;
+      return sum / n;
+    }
+    for (var ov = minOv; ov <= maxOv; ov += step) {
+      var d = windowScore(ov);
+      if (d < Infinity) coarse.push({ ov: ov, score: d });
     }
     coarse.sort(function (x, y) { return x.score - y.score; });
 
@@ -283,10 +743,7 @@
       for (var dd = -o.scanRefineRadius; dd <= o.scanRefineRadius; dd++) {
         var ov2 = center + dd;
         if (ov2 < minOv || ov2 > maxOv) continue;
-        var aTop2 = H - ov2;
-        var lo2 = top, hi2 = Math.min(ov2, bottom, bottom - aTop2);
-        if (hi2 - lo2 < minRows) continue;
-        var d2 = regionDiff(a, b, W, 0, aTop2 + lo2, 0, lo2, W, hi2 - lo2, o);
+        var d2 = windowScore(ov2);
         if (d2 < best.score) best = { ov: ov2, score: d2 };
       }
       refined.push(best);
@@ -342,12 +799,13 @@
           }
         }
         va /= n; vb /= n; cov /= n;
+        // 两边都是平坦块 → 弃权（与 scoreRegion 的 flatMinVar 一致）。
+        // 不能算「cost 0 命中」：纯黑留白在任意重叠量上都会给出完美分，
+        // 实测 ChatGPT 一条接缝因此把空白区当成了接缝（漏掉真实重叠 400 行）。
+        if (va < minVar && vb < minVar) continue;
         comparable++;
         var cost;
-        if (va < minVar && vb < minVar) {
-          // 两边都是平坦块：内容一致就算命中，否则算不匹配
-          cost = Math.abs(ma - mb) < 8 ? 0 : 85;
-        } else if (va < minVar || vb < minVar) {
+        if (va < minVar || vb < minVar) {
           cost = 85; // 一边有纹理一边没有，必然不是同一处
         } else {
           var z = cov / Math.sqrt(va * vb);
@@ -672,8 +1130,26 @@
   /**
    * 布局：给定每张图的缩放高度与接缝参数，计算源区间与目标位置。
    * dims: [{ h: scaledHeight, th: thumbHeight }]
-   * offsets: [{ overlap, cutBottom, cutTop, dir, seamShift }]（thumbnail 行单位）
-   * dir: 'under' = 上盖下（重叠区用 A），'over' = 下盖上（重叠区用 B）
+   * offsets: [{ overlap, cutBottom, cutTop, topChrome, dir, seamShift }]
+   *
+   * 单位统一为缩略图行（thumb 坐标系），这里按 scale 换算到当前输出坐标系。
+   *
+   * 接缝模型（v15 修正）：
+   *   固定 chrome 带把每张截图分成三段：顶带 T（状态栏 + 可选 header）、
+   *   内容带 C、底带 B（输入框 dock / 操作栏，可选）。
+   *   相邻图在滚动的意义上满足：B 的第 y 行 ≡ A 的第 (H-ov+y) 行。
+   *   因此接缝只能落在「两张图都有内容」的文档区间内：
+   *       [d + Tb, H - Ca]        d = H - ov
+   *   over（B 盖上）：接缝取区间上端 d+Tb，A 画到 d+Tb，B 从 Tb 开始
+   *   under（A 盖上）：接缝取区间下端 H-Ca，A 画到内容底，B 从 ov-Ca 开始
+   *
+   * 旧实现 over 分支写的是 `Btop - Bbot`，把上图底栏高度从 B 的起点里也扣掉了，
+   * 于是每个接缝都从 B 的状态栏/header 里开始画 —— 成品里每接一次就重复一条
+   * 状态栏和导航头（8 组 44 张实测全部中招）。这里改为上面按内容区推导的公式。
+   *
+   * 若内容区没有真正重叠（ov < Tb + Ca，例如中间夹了一张别的页面），
+   * 不再硬凑一个接缝：A 画到自己的内容底，B 从自己的内容顶接上，
+   * 中间缺失的行本来就是两张截图都没拍到的内容。
    */
   function layout(dims, offsets, gap, opts) {
     var o = {};
@@ -689,7 +1165,11 @@
       // 只有「后面还有图覆盖它」的底栏才裁。最后一张的底栏要保留：
       // 长图末尾挂着输入框/表情栏才像一张真实的截图，裁掉反而像被切过。
       Bbot[i] = (i === n - 1) ? 0 : Math.max(0, (off.cutBottom || 0) * scale[i]);
-      Btop[i] = Math.max(0, (off.cutTop != null ? off.cutTop : o.contentTopRatio * (dims[i].th || 0)) * scale[i]);
+      // 顶带（状态栏 + header）：优先手动 cutTop，其次会话分类 topChrome，
+      // 最后退回经验比例。
+      var top = off.cutTop != null ? off.cutTop
+        : (off.topChrome != null ? off.topChrome : o.contentTopRatio * (dims[i].th || 0));
+      Btop[i] = Math.max(0, top * scale[i]);
       start[i] = 0;
       end[i] = H[i] - Bbot[i];
     }
@@ -699,19 +1179,35 @@
       var ov = clamp((off2.overlap || 0) * scale[j], 0, H[j - 1] - 1);
       var d = H[j - 1] - ov;
       var seam = (off2.seamShift || 0) * scale[j];
+      var Tb = Btop[j];
+      var Ca = Bbot[j - 1];
+      var hasContentOverlap = (off2.dir === 'over')
+        ? (d + Tb <= H[j - 1] - Ca)
+        : (ov - Ca >= Tb);
+
       if (off2.dir === 'over') {
-        // 下盖上：重叠区用 B。B 从 Btop 开始画，A 画到 d+Btop 为止。
-        // Bbot[j-1] 是「上图自己的底栏」，它落在重叠区里，必须从 A 的绘制终点
-        // 和 B 的绘制起点同时扣掉，否则调「上图底栏」这个参数在下盖上完全没效果
-        // （早先 Bbot 只在 under 分支被用到，用户以为调了、其实没生效）。
-        end[j - 1] = clamp(d + Btop[j] + seam - Bbot[j - 1], 1, H[j - 1]);
-        start[j] = clamp(Btop[j] + seam - Bbot[j - 1], 0, H[j] - 1);
+        if (hasContentOverlap) {
+          // 下盖上：接缝在 B 的内容区上沿，重叠带用 B 的像素
+          end[j - 1] = clamp(d + Tb + seam, 1, H[j - 1]);
+          start[j] = clamp(Tb + seam, 0, H[j] - 1);
+        } else {
+          // 两张图的内容区没有重叠：A 到内容底，B 从内容顶直接接上。
+          // 顶带是按静态 UI 测的，可能比真实内容首行低几行；直连时改用
+          // entryTop（B 的第一行有纹理内容），避免把首行文字的上半截切掉。
+          var entry = off2.entryTop != null ? off2.entryTop * scale[j] : Tb;
+          end[j - 1] = clamp(H[j - 1] - Ca, 1, H[j - 1]);
+          start[j] = clamp(entry, 0, H[j] - 1);
+        }
       } else {
-        // 上盖下：A 画到自己的内容底（裁掉底栏），B 从「A 最后一行的下一行」接上。
-        // A 最后一行是 H-Bbot[j-1]-1，对应 B 的第 ov-Bbot[j-1]-1 行，
-        // 所以 B 必须从 ov-Bbot[j-1] 开始，而不是 ov（会重复）或 ov-Bbot[j]（B 底栏通常与 A 无关）。
-        end[j - 1] = clamp(H[j - 1] - Bbot[j - 1] + seam, 1, H[j - 1]);
-        start[j] = clamp(ov - Bbot[j - 1] + seam, 0, H[j] - 1);
+        if (hasContentOverlap) {
+          // 上盖下：接缝在 A 的内容区下沿，重叠带用 A 的像素
+          end[j - 1] = clamp(H[j - 1] - Ca + seam, 1, H[j - 1]);
+          start[j] = clamp(ov - Ca + seam, 0, H[j] - 1);
+        } else {
+          var entry2 = off2.entryTop != null ? off2.entryTop * scale[j] : Tb;
+          end[j - 1] = clamp(H[j - 1] - Ca, 1, H[j - 1]);
+          start[j] = clamp(entry2, 0, H[j] - 1);
+        }
       }
       end[j] = H[j] - Bbot[j];
     }
@@ -735,6 +1231,9 @@
     scoreRegion: scoreRegion,
     znccRegion: znccRegion,
     detectChrome: detectChrome,
+    chromeProfile: chromeProfile,
+    refineSeams: refineSeams,
+    entryRow: entryRow,
     detectOverlap: detectOverlap,
     layout: layout,
     median: median

@@ -31,6 +31,7 @@ const els = {
   pick: $('pickBtn'), file: $('fileInput'), pickCard: $('pickCard'),
   orderCard: $('orderCard'), list: $('list'), orderAside: $('orderAside'),
   detectCard: $('detectCard'), pairList: $('pairList'), seamAside: $('seamAside'),
+  structInfo: $('structInfo'),
   autoBtn: $('autoBtn'), orderBtn: $('orderBtn'),
   seamEditor: $('seamEditor'), seamPreviewTitle: $('seamPreviewTitle'),
   seamMode: $('seamMode'), seamPreviewCanvas: $('seamPreviewCanvas'),
@@ -60,6 +61,7 @@ const CHROME_ROW_DIFF = 6;   // 零位移行差低于此值视为固定 chrome
 
 let items = [];
 let seq = 0;
+let sessionProfile = null;   // 会话级结构分类（顶带/底带/类型）
 let lastUrl = null;
 let lastBlob = null;
 let lastInfo = '';           // 结果长图在预览浮层里显示的尺寸/体积说明
@@ -355,6 +357,7 @@ function removeAt(i) {
   history = [];
   els.undo.disabled = true;
   if (!items.length) {
+    sessionProfile = null;
     els.orderCard.hidden = els.detectCard.hidden = els.limitCard.hidden = true;
     els.resultCard.hidden = true;
     els.gen.disabled = els.save.disabled = true;
@@ -385,21 +388,6 @@ function detectOverlap(a, b, recent) {
   const r = Core.detectOverlap(a.gray, b.gray, {}, { recent: prior });
   const ov = r.ok ? Math.round(r.overlap / sc) : 0;
   return { ov, bestDiff: r.ok ? r.score : (r.score || Infinity), detail: r };
-}
-
-/**
- * 这个重叠量在「下盖上」下会不会丢内容？
- *
- * over 分支里 B 固定从 Btop（默认 0.15 图高）开始画，A 只画到
- * d + Btop = H - ov + Btop。若 ov < Btop，A 画不到 H 就停了，
- * B 又从 Btop 开始，中间 [H-ov, Btop) 这一段**谁都没画**，直接丢内容。
- * 早先这里是静默发生的：用户只看到「拼出来的图少了一截」。
- * 现在由 detectAll 把它标成 lowConfidence，UI 会提示手动核对。
- */
-function seamDropsRows(ov, thumbH) {
-  if (!ov || ov <= 0) return false;
-  const btop = Math.round(Core.DEFAULTS.contentTopRatio * thumbH);
-  return ov < btop;
 }
 
 /**
@@ -465,8 +453,7 @@ async function detectAll(force) {
       cur.score = r.bestDiff;
       cur.valid = r.ov > 0;
       cur.detail = r.detail;
-      cur.lowConfidence = !!(r.detail && r.detail.lowConfidence) ||
-        seamDropsRows(cur.offs.overlap, cur.thumb.height);
+      cur.lowConfidence = !!(r.detail && r.detail.lowConfidence);
       cur.offs.dir = 'over';
     } else {
       cur.valid = cur.offs.overlap > 0;
@@ -482,6 +469,45 @@ async function detectAll(force) {
   for (let i = 0; i < items.length; i++) {
     const ref = i > 0 ? items[i - 1] : items[i + 1];
     items[i].offs.cutBottom = ref ? detectOcclusion(items[i], ref) : 0;
+  }
+
+  // 会话级结构分类 + 接缝复核。
+  // 一组截图来自同一个 App 的同一个页面，顶带（状态栏+header）和底带
+  // （输入框 dock/操作栏）是会话常量；逐对检测只负责给重叠量。
+  // 分类结果同时用于接缝复核（只比内容区里真正能对上的行）。
+  sessionProfile = null;
+  if (items.length >= 2) {
+    const grays = items.map(it => it.gray);
+    const detH = grays[0].height;
+    const rawDet = items.slice(1).map(it => it.offs.overlap * detH / it.thumb.height);
+    const profile = Core.chromeProfile(grays, rawDet, {});
+    const refined = Core.refineSeams(grays, rawDet, profile, {});
+    sessionProfile = profile;
+    for (let i = 1; i < items.length; i++) {
+      const cur = items[i];
+      const rec = refined.seams[i - 1];
+      if (!cur.authored && rec) {
+        const ovThumb = Math.max(0, Math.round(refined.overlaps[i - 1] * cur.thumb.height / detH));
+        cur.offs.overlap = ovThumb;
+        cur.valid = ovThumb > 0;
+        cur.noOverlap = !!rec.noOverlap;
+        cur.verify = rec;
+        // 复核通过（接缝处纹理对得上）或明确判定无重叠 → 不再标黄
+        if (rec.noOverlap) cur.lowConfidence = false;
+        else if (rec.sharp || (rec.med != null && isFinite(rec.med) && rec.med <= Core.DEFAULTS.seamSnapGate)) {
+          cur.lowConfidence = false;
+        }
+      }
+    }
+    // 顶带 / 底带统一用会话分类（手动 cutTop 优先）
+    items.forEach(it => {
+      it.offs.topChrome = Math.round(profile.topRatio * it.thumb.height);
+      const er = Core.entryRow(it.gray, profile.topRows, {});
+      if (er != null) it.offs.entryTop = Math.round(er * it.thumb.height / detH);
+      if (profile.bottomRows > 0) {
+        it.offs.cutBottom = Math.round(profile.bottomRatio * it.thumb.height);
+      }
+    });
   }
 
   // 存一份算法快照，供「恢复算法值」用。
@@ -500,6 +526,23 @@ async function detectAll(force) {
 }
 
 /* ================= 接缝列表 ================= */
+/** 显示会话级结构分类（顶带/底带），让用户知道算法按哪种页面结构处理 */
+function renderStructure() {
+  if (!els.structInfo) return;
+  if (!items.length) { els.structInfo.textContent = ''; return; }
+  if (!sessionProfile || items.length < 2) {
+    els.structInfo.textContent = t('structure_none');
+    return;
+  }
+  const th = items[0].thumb.height;
+  els.structInfo.textContent = t('structure_info', {
+    top: Math.round(sessionProfile.topRatio * th),
+    topKind: t(sessionProfile.topKind === 'header' ? 'kind_header' : 'kind_status'),
+    bottom: Math.round(sessionProfile.bottomRatio * th),
+    bottomKind: t(sessionProfile.bottomKind === 'dock' ? 'kind_dock' : 'kind_none'),
+  });
+}
+
 function seamChanged(it) {
   if (!it.algo) return false;
   return it.authored && (it.offs.overlap !== it.algo.overlap
@@ -509,6 +552,7 @@ function seamChanged(it) {
 
 function renderPairs(reordered) {
   els.pairList.innerHTML = '';
+  renderStructure();
   if (selectedSeam >= items.length) selectedSeam = Math.max(1, items.length - 1);
 
   if (reordered) {
@@ -534,9 +578,11 @@ function renderPairs(reordered) {
 
     const main = document.createElement('div');
     main.className = 'seam-main';
-    const badge = (it.lowConfidence || !it.valid)
-      ? '<span class="badge">' + t('badge_pending') + '</span>'
-      : (changed ? '<span class="badge">' + t('badge_adjusted') + '</span>' : '<span class="badge ok">' + t('badge_detected') + '</span>');
+    const badge = it.noOverlap
+      ? '<span class="badge ok">' + t('badge_joined') + '</span>'
+      : (it.lowConfidence || !it.valid)
+        ? '<span class="badge">' + t('badge_pending') + '</span>'
+        : (changed ? '<span class="badge">' + t('badge_adjusted') + '</span>' : '<span class="badge ok">' + t('badge_detected') + '</span>');
     const dirLabel = o.dir === 'over' ? t('dir_over') : t('dir_under');
     main.innerHTML = `<div class="seam-title">${t('seam_index', { a: i, b: i + 1 })}${badge}</div>
       <div class="seam-sub">${t('seam_sub', { px: o.overlap, pct, dir: dirLabel })}</div>`;
@@ -616,8 +662,12 @@ function markChanged(i) {
   const changed = seamChanged(it);
   const badge = seam.querySelector('.badge');
   if (badge) {
-    badge.className = 'badge' + (changed ? '' : (it.lowConfidence || !it.valid ? '' : ' ok'));
-    badge.textContent = (it.lowConfidence || !it.valid) ? t('badge_pending') : (changed ? t('badge_adjusted') : t('badge_detected'));
+    const joined = it.noOverlap && !changed;
+    const ok = joined || (!it.lowConfidence && it.valid && !changed);
+    badge.className = 'badge' + (ok ? ' ok' : '');
+    badge.textContent = joined ? t('badge_joined')
+      : (it.lowConfidence || !it.valid) ? t('badge_pending')
+      : (changed ? t('badge_adjusted') : t('badge_detected'));
   }
   const sub = seam.querySelector('.seam-sub');
   if (sub) {
@@ -782,6 +832,7 @@ els.undo.onclick = undo;
 els.reset.onclick = () => {
   items.forEach(it => URL.revokeObjectURL(it.url));
   items = [];
+  sessionProfile = null;
   history = [];
   selectedSeam = 1;
   if (lastUrl) URL.revokeObjectURL(lastUrl);

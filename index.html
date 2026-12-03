@@ -234,6 +234,7 @@
     <button class="btn accent" id="autoBtn" data-i18n="redetect">重新检测</button>
     <button class="btn" id="orderBtn" data-i18n="resort">按时间重排</button>
   </div>
+  <div class="seam-sub" id="structInfo" style="margin:2px 0 8px"></div>
   <div id="pairList"></div>
 
   <!-- 一次只编辑一条接缝：避免滚动时误触多个滑块 -->
@@ -428,7 +429,7 @@
           <!-- 版本号规则：v + 日期(YYMMDD) + 第 N 次发布（含本次）。
                N = 已有 tag 数 + 1，发布前执行 git tag --list | wc -l 后加 1。 -->
           <p>© 2026 TopUtils · <span data-i18n="footer_rights">保留所有权利</span> · <span data-i18n="footer_built">静态站点 · 不接入第三方追踪</span></p>
-          <p class="tu-footer__ver">v261203.9</p>
+          <p class="tu-footer__ver">v261203.10</p>
         </div>
       </div>
     </details>
