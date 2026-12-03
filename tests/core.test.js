@@ -192,3 +192,46 @@ test('三级都失败时强制 lowConfidence，绝不静默给错坐标', () => 
   if (r.ok) assert.equal(r.lowConfidence, true, '无关系图对必须标低置信');
   else assert.equal(r.ok, false);
 });
+
+test('detectChrome：顶栏与底栏都固定时，两侧都被探到', () => {
+  const W = 240, H = 600, d = 150;
+  const pair = makePair(W, H, d, texture, { top: 40, bottom: 60 });
+  const c = C.detectChrome(pair.a, pair.b);
+  // chrome 行差为 0，内容行差不为 0 —— 允许 ±2 行的抗锯齿容差
+  assert.ok(Math.abs(c.top - 40) <= 2, `top=${c.top} 期望≈40`);
+  assert.ok(Math.abs((H - c.bottom) - 60) <= 2, `bottom 余量=${H - c.bottom} 期望≈60`);
+});
+
+test('detectChrome：只有顶栏固定时，底边不放开（不能凭空吃到底）', () => {
+  const W = 240, H = 600, d = 150;
+  const pair = makePair(W, H, d, texture, { top: 40, bottom: 0 });
+  const c = C.detectChrome(pair.a, pair.b);
+  assert.ok(Math.abs(c.top - 40) <= 2, `top=${c.top} 期望≈40`);
+  assert.equal(c.bottom, H, '没测到底栏就该保持图底，否则假阳性会涌进来');
+});
+
+test('scoreRegion：纯色平坦块弃权，不会被当成完美匹配', () => {
+  const W = 200, H = 400;
+  const flat = makeFrame(W, H, () => 25);       // 深色主题背景：整片同色
+  const r = C.scoreRegion(flat.data, flat.data, W, 0, 0, 200, C.DEFAULTS);
+  assert.equal(r.blocks, 0, '全是平坦块，有效块应为 0');
+  assert.equal(r.score, Infinity, '没有证据就不能给低分（低分=看起来很像）');
+  assert.ok(r.flat > 0);
+});
+
+test('平坦区不会造出假匹配：两段不同内容的纯色页判不匹配', () => {
+  const W = 200, H = 400;
+  const a = makeFrame(W, H, (x, y) => (y < 200 ? 25 : texture(x, y)));
+  const b = makeFrame(W, H, (x, y) => (y < 200 ? texture(x, y) : 25));
+  const r = C.detectOverlap(a, b, {}, {});
+  assert.equal(r.ok, false, '只靠纯色区对上的重叠不能采信');
+});
+
+test('重叠完全落在固定 chrome 带内时判不匹配（作者栏互相看对眼）', () => {
+  // 两张图各有 60 行固定顶栏，内容完全不同；重叠量落在顶栏范围内
+  const W = 240, H = 600;
+  const a = makeFrame(W, H, (x, y) => (y < 60 ? 200 : texture(x, y + 1000)));
+  const b = makeFrame(W, H, (x, y) => (y < 60 ? 200 : texture(x, y + 5000)));
+  const r = C.detectOverlap(a, b, {}, {});
+  assert.equal(r.ok, false, '重叠区全是固定顶栏，内容区毫无对应，不能算匹配');
+});

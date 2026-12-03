@@ -5,9 +5,10 @@
  *   1) toGray: RGBA -> 灰度
  *   2) scanOverlap: 全区间重叠扫描（A 底部 ov 行 vs B 顶部 ov 行），L1 灰度差
  *   3) scoreRegion: 分块灰度 + 梯度评分（21×9 网格），提供 consensus / median
- *   4) detectOverlap: 三级级联（窄窗口 L1 → 宽窗口 L1 + ZNCC 复核 → 宽窗口 ZNCC）
+ *   4) detectChrome: 逐行零位移比对，测出固定顶栏/底栏的边界
+ *   5) detectOverlap: 三级级联（窄窗口 L1 → 宽窗口 L1 + ZNCC 复核 → 宽窗口 ZNCC）
  *      + 轨迹先验 + 联合门槛 -> overlap / lowConfidence
- *   5) layout: 上盖下 / 下盖上 两种方向的纯坐标计算
+ *   6) layout: 上盖下 / 下盖上 两种方向的纯坐标计算
  */
 
 (function (root, factory) {
@@ -68,7 +69,26 @@
     retryZncc: true,
     znccAccept: 55,           // 块成本上限（(1-z)*85，0=完全一致）
     znccMedianGate: 40,       // 中位数门槛
-    znccMinVar: 4             // 块方差低于此值视为平坦块，不参与 ZNCC
+    znccMinVar: 4,            // 块方差低于此值视为平坦块，不参与 ZNCC
+
+    // 自动 chrome 探测：固定顶栏/底栏在滚动时不动，相邻两帧在那一带零位移重合。
+    // 把它测出来，检测窗口就能贴着真实内容区走，而不是用 0.15/0.85 这种
+    // 「按机型猜」的固定比例。实测 8 张文章页截图：固定用 0.15/0.85 只对 3/7，
+    // 用实测 chrome 驱动窗口 7/7 一次命中（全部 stage1）。
+    // 测不到（两侧都是 0）时退回原来的固定比例，不影响纯信息流截图。
+    autoChrome: true,
+    chromeRowDiff: 6,         // 零位移比对的逐行平均灰度差阈值
+    chromeMaxRatio: 0.30,     // 单侧 chrome 最多占图高比例
+    chromeMinContentRatio: 0.45, // 探测出的内容区至少要有这么高，否则不可信
+
+    // 平坦块不算证据：深色主题/纯色背景里大片像素完全相同，
+    // 任意两个重叠量在那一片上灰度差都是 0，会造出 median=0、score≈3 的
+    // 「完美匹配」假峰。实测 8 张深色文章页截图，非相邻对里有 38 个这样的
+    // 静默假阳性（全部是 ov=122 这类整块纯黑区的错位）。
+    // 块方差低于此值的块不参与打分与 consensus —— 它既不能证明对得上，
+    // 也不能证明对不上，只能弃权。
+    flatMinVar: 6,
+    minScoredBlocks: 6         // 有效块少于这个数就无法判断，直接判不匹配
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -104,7 +124,8 @@
     var cols = o.gridCols, rows = o.gridRows;
     var bw = Math.max(1, Math.floor(W / cols));
     var bh = Math.max(1, Math.floor(h / rows));
-    var scores = [], matching = 0, comparable = 0;
+    var scores = [], matching = 0, comparable = 0, flat = 0;
+    var minVar = o.flatMinVar;
 
     for (var r = 0; r < rows; r++) {
       var y = r * bh;
@@ -113,6 +134,7 @@
         var x = c * bw;
         if (x + bw > W) break;
         var gd = 0, ed = 0, n = 0;
+        var sa = 0, sa2 = 0;
         for (var yy = y; yy < y + bh; yy += 2) {
           var ai = (aTop + yy) * W, bi = (bTop + yy) * W;
           for (var xx = x; xx < x + bw; xx += 2) {
@@ -120,17 +142,24 @@
             gd += Math.abs(av - bv);
             var xn = Math.min(xx + 1, W - 1);
             ed += Math.abs((av - a[ai + xn]) - (bv - b[bi + xn]));
+            sa += av; sa2 += av * av;
             n++;
           }
         }
         if (!n) continue;
+        // 平坦块（纯色背景、大片留白）弃权：它对不上也不说明问题，
+        // 对得上更是必然（两边都是同一个常数），不能当作匹配证据。
+        var meanA = sa / n;
+        if (sa2 / n - meanA * meanA < minVar) { flat++; continue; }
         var bs = 0.7 * (gd / n) + 0.3 * (ed / n);
         scores.push(bs);
         comparable++;
         if (bs < o.blockDiff) matching++;
       }
     }
-    if (!scores.length) return { score: Infinity, consensus: 0, blocks: 0, median: Infinity };
+    if (!scores.length || comparable < o.minScoredBlocks) {
+      return { score: Infinity, consensus: 0, blocks: comparable, median: Infinity, flat: flat };
+    }
     scores.sort(function (x, y) { return x - y; });
     var cut = Math.max(1, Math.floor(scores.length * 0.1));
     var trimmed = scores.slice(cut, scores.length - cut);
@@ -143,7 +172,8 @@
       score: sum / Math.max(1, trimmed.length),
       median: scores[Math.floor(scores.length / 2)],
       consensus: 100 * matching / comparable,
-      blocks: comparable
+      blocks: comparable,
+      flat: flat
     };
   }
 
@@ -156,6 +186,50 @@
     var s = 0;
     for (var i = 0; i < values.length; i++) s += (values[i] - mean) * (values[i] - mean);
     return Math.sqrt(s / values.length);
+  }
+
+  /**
+   * 探测固定 chrome（顶栏/底栏）在 A 坐标系里的边界。
+   *
+   * 判据：滚动截图里顶栏/底栏是固定的，同一行 y 在 A、B 两帧上**零位移**重合，
+   * 灰度差接近 0；而内容区同一行在下一帧已经滚走了，差得很多。
+   * 从图的最上/最下逐行往里走，遇到第一行不匹配就停。
+   *
+   * 返回 { top, bottom, bottomRows }：top = 顶部固定行数，
+   * bottom = H - 底部固定行数（绝对行号）。
+   * 两侧都没测到（top=0 且 bottom=H）说明这张图没有固定 chrome
+   * （例如 QQ 空间信息流：底部的广告条和「说点什么吧」输入框都随内容滚动）。
+   */
+  function detectChrome(a, b, opts) {
+    var o = {};
+    for (var k in DEFAULTS) o[k] = DEFAULTS[k];
+    if (opts) for (var k2 in opts) o[k2] = opts[k2];
+
+    var W = a.width, H = a.height;
+    if (W !== b.width || H !== b.height || !a.data || !b.data) {
+      return { top: 0, bottom: H, bottomRows: 0 };
+    }
+
+    var A = a.data, B = b.data;
+    var thr = o.chromeRowDiff;
+    var maxBand = Math.max(1, Math.round(H * o.chromeMaxRatio));
+    var colStep = 4;
+
+    function rowDiff(y) {
+      var d = 0, n = 0;
+      for (var x = 0; x < W; x += colStep) { d += Math.abs(A[y * W + x] - B[y * W + x]); n++; }
+      return n ? d / n : Infinity;
+    }
+
+    var top = 0;
+    for (var i = 0; i < maxBand; i++) {
+      if (rowDiff(i) < thr) top = i + 1; else break;
+    }
+    var bot = 0;
+    for (var j = 0; j < maxBand; j++) {
+      if (rowDiff(H - 1 - j) < thr) bot = j + 1; else break;
+    }
+    return { top: top, bottom: H - bot, bottomRows: bot };
   }
 
   function failure(reason, extra) {
@@ -505,8 +579,38 @@
     for (var k in DEFAULTS) o[k] = DEFAULTS[k];
     if (opts) for (var k2 in opts) o[k2] = opts[k2];
 
-    var r1 = detectOnce(a, b, o, state);
-    if (r1.ok && !r1.lowConfidence) return r1;
+    // 先探固定 chrome，把 stage1 的窗口贴到真实内容区上。
+    // 两侧各算各的：只测到顶栏就只收紧顶边，测到底栏才放开底边，
+    // 免得「测到一点点边」就把窗口整个放开到图底（那正是假阳性的来源）。
+    var chrome = null;
+    var o1 = o;
+    if (o.autoChrome) {
+      var c = detectChrome(a, b, o);
+      var H1 = a.height;
+      if ((c.bottom - c.top) / H1 >= o.chromeMinContentRatio) {
+        o1 = {};
+        for (var kc in o) o1[kc] = o[kc];
+        if (c.top > 0) o1.contentTopRatio = c.top / H1;
+        if (c.bottom < H1) o1.contentBottomRatio = c.bottom / H1;
+        chrome = c;
+      }
+    }
+
+    // 重叠区必须真的落在内容区里。
+    // 若算出的 ov 整段都在固定 chrome 带内，那「匹配」只是两条作者栏、
+    // 两条标题栏互相看对眼，正文区毫无对应关系 —— 这是典型的静默假阳性。
+    // 实测 8 张深色文章页截图：21 个静默假阳全部 contentRows < 0
+    // （-14 ~ -142），而 7 条真实接缝最小 55 行，判别间隔 69 行，零误杀。
+    var gate = function (r) {
+      if (!chrome) return true;
+      var rows = (chrome.bottom - a.height + r.overlap) - chrome.top;
+      r.contentRows = rows;
+      return rows > 0;
+    };
+
+    var r1 = detectOnce(a, b, o1, state);
+    if (chrome) r1.chrome = chrome;
+    if (r1.ok && !r1.lowConfidence && gate(r1)) return r1;
     if (!o.retryWide) return r1;
 
     var o2 = {};
@@ -524,7 +628,7 @@
     // （真值处 cost≈13，伪峰处 cost=85，判别力极强）。
     if (r2.ok && !r2.lowConfidence &&
         r2.median != null && r2.median < o.retryMedianGate &&
-        (o.retryZncc ? verifyZncc(a, b, o2, r2.overlap) : true)) {
+        (o.retryZncc ? verifyZncc(a, b, o2, r2.overlap) : true) && gate(r2)) {
       r2.stage = 2;
       r2.retried = true;
       return r2;
@@ -539,7 +643,7 @@
       for (var k4 in o2) o3[k4] = o2[k4];
       r3 = detectOnce(a, b, o3, state, 'zncc');
       if (r3.ok && !r3.lowConfidence &&
-          r3.median != null && r3.median < o.znccMedianGate) {
+          r3.median != null && r3.median < o.znccMedianGate && gate(r3)) {
         r3.stage = 3;
         r3.retried = true;
         r3.metric = 'zncc';
@@ -548,13 +652,14 @@
     }
 
     // 三级都没把握：返回「更可信」的那个，但强制标低置信。
-    var cands = [r1, r2, r3].filter(function (x) { return x && x.ok; });
+    var cands = [r1, r2, r3].filter(function (x) { return x && x.ok && gate(x); });
     var pick = cands.length
       ? cands.reduce(function (m, x) { return x.score < m.score ? x : m; })
       : r1;
-    if (!pick.ok) {
+    if (!pick.ok || !gate(pick)) {
       // 全失败，保留窄窗口的失败原因（更保守，避免把「无重叠」误报成尺寸问题）
       var f = r1.ok ? failure('no_match') : r1;
+      if (chrome) f.chrome = chrome;
       f.retried = true;
       return f;
     }
@@ -629,6 +734,7 @@
     regionDiff: regionDiff,
     scoreRegion: scoreRegion,
     znccRegion: znccRegion,
+    detectChrome: detectChrome,
     detectOverlap: detectOverlap,
     layout: layout,
     median: median
