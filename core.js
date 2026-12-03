@@ -49,7 +49,7 @@
     scanMaxOverlapRatio: 0.90,// 最大重叠占图高比例
     scanStep: 4,              // 粗搜步长
     scanRefineRadius: 6,      // 精搜半径
-    scanMinRowsRatio: 0.08    // 比较窗口最少占内容区高度的比例（窗口太短会被白区骗）
+    scanMinRowsRatio: 0.06    // 比较窗口最少占内容区高度的比例（窗口太短会被白区骗）
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -194,14 +194,18 @@
         if (bs < o.blockDiff) matching++;
       }
     }
-    if (!scores.length) return { score: Infinity, consensus: 0, blocks: 0 };
+    if (!scores.length) return { score: Infinity, consensus: 0, blocks: 0, median: Infinity };
     scores.sort(function (x, y) { return x - y; });
     var cut = Math.max(1, Math.floor(scores.length * 0.1));
     var trimmed = scores.slice(cut, scores.length - cut);
     var sum = 0;
     for (var i = 0; i < trimmed.length; i++) sum += trimmed[i];
+    // 中位数与截尾均值并列返回：截尾均值只丢掉 10% 的极端块，
+    // 挡不住「重叠区里有 30% 的画面在两帧之间变了」（视频、动图、轮播广告）。
+    // 中位数由多数稳定块决定，是内容局部变化时唯一可靠的信号。
     return {
       score: sum / Math.max(1, trimmed.length),
+      median: scores[Math.floor(scores.length / 2)],
       consensus: 100 * matching / comparable,
       blocks: comparable
     };
@@ -318,9 +322,9 @@
       var hh = Math.max(2, Math.min(ov - 2 * inset, H - aTop));
       var s = scoreRegion(a.data, b.data, W, aTop, bTop, hh, o);
       // 分数完全由全区间扫描决定（扫描是重叠的定义式判据）；
-      // scoreRegion 只提供 consensus 作为置信度参考，不参与排序。
+      // scoreRegion 只提供 consensus / median 作为置信度参考，不参与排序。
       s.score = coarseScore != null ? coarseScore : s.score;
-      candidates.push({ overlap: ov, score: s.score, consensus: s.consensus, prior: !!prior });
+      candidates.push({ overlap: ov, score: s.score, consensus: s.consensus, median: s.median, prior: !!prior });
     }
     for (var si = 0; si < scan.length && candidates.length < o.maxCandidates; si++) {
       addCandidate(scan[si].ov, false, scan[si].score);
@@ -368,17 +372,22 @@
     //  - 或者 score 极低且 lead 极大：真机截图经过 JPEG 有损压缩后，
     //    分块共识率会被压缩噪声压到 60~80，但分数和领先幅度依然毫无歧义，
     //    此时再要求 consensus>=85 会给出假警报，让「待确认」变成噪音。
+    //  - 或者 median 低：重叠区里含视频/轮播等会变的画面时，截尾均值 score
+    //    会被这些块拉高，而中位数仍由稳定的多数块决定（实测真匹配 median
+    //    1.2~7.4，错误匹配 24.8~126.5，有 3 倍以上间隔）。
     var strongScore = best.score < o.goodDiff / 3;
     var strongLead = lead >= o.leadMin * 4;
-    var lowConfidence = !(best.score < o.goodDiff &&
-      (best.consensus >= o.minConsensus || (strongScore && strongLead)) &&
-      lead >= effectiveLeadMin);
+    var cleanMedian = best.median != null && best.median < o.goodDiff;
+    var visualOk = (best.score < o.goodDiff &&
+      (best.consensus >= o.minConsensus || (strongScore && strongLead))) || cleanMedian;
+    var lowConfidence = !(visualOk && lead >= effectiveLeadMin);
 
     return {
       ok: true,
       overlap: Math.round(best.overlap),
       rawOverlap: Math.round(best.overlap),
       score: best.score,
+      median: best.median,
       consensus: best.consensus,
       lead: lead,
       lowConfidence: lowConfidence,

@@ -201,10 +201,12 @@ function renderList() {
     img.className = 'thumb'; img.src = it.url; img.alt = '';
     const info = document.createElement('div');
     info.className = 'info';
-    const t = it.file.lastModified
+    // 注意：这里的变量不能叫 t —— 会遮蔽 i18n 的全局 window.t，
+    // 初始化表达式里调 t('locale') 直接抛 TDZ ReferenceError，renderList 整段中断。
+    const timeStr = it.file.lastModified
       ? new Date(it.file.lastModified).toLocaleTimeString(t('locale'), { hour12: false }) : '';
     info.innerHTML = `<div class="name">${i + 1}. ${esc(it.file.name)}</div>
-      <div class="dim">${it.w} × ${it.h}${t ? ' · ' + t : ''}</div>`;
+      <div class="dim">${it.w} × ${it.h}${timeStr ? ' · ' + timeStr : ''}</div>`;
     const ctrl = document.createElement('div');
     ctrl.className = 'ctrl';
     ctrl.append(
