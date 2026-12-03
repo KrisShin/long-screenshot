@@ -43,12 +43,16 @@ function buildPage() {
  * 假的 canvas 后端：真实像素来自灰度 raw（如果提供），否则填中性灰。
  * 目的是让 toGray / 重叠检测拿到确定的输入，而不是被 jsdom 的空实现卡住。
  */
-function canvasStub(raws, width, height) {
+function canvasStub(raws) {
   return `<script>
     window.__errs = [];
     window.addEventListener('error', e => window.__errs.push(String(e.message)));
-    window.__raws = ${JSON.stringify(raws || [])}.map(s =>
-      Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+    // raws: [{ w, h, d: base64 }]，按最近邻采样到任意目标尺寸。
+    // 应用把检测图缩到 DETECT_W(480)，和预览宽度 720 不同，
+    // 所以这里不能写死尺寸，必须按比例采样。
+    window.__raws = ${JSON.stringify(raws || [])}.map(r => ({
+      w: r.w, h: r.h, d: Uint8Array.from(atob(r.d), c => c.charCodeAt(0)),
+    }));
     window.__imgIdx = -1;
     HTMLCanvasElement.prototype.getContext = function (kind) {
       if (kind !== '2d') return null;
@@ -58,10 +62,16 @@ function canvasStub(raws, width, height) {
         getImageData(x, y, w, h) {
           const d = new Uint8ClampedArray(w * h * 4);
           const src = window.__raws[window.__imgIdx];
-          if (src && self.width === ${width} && self.height === ${height}) {
-            for (let i = 0; i < w * h; i++) {
-              const v = src[y * w + x + i] ?? 128;
-              d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+          if (src && w > 0 && h > 0) {
+            const sx = src.w / w, sy = src.h / h;
+            for (let yy = 0; yy < h; yy++) {
+              const syi = Math.min(src.h - 1, Math.round(yy * sy));
+              for (let xx = 0; xx < w; xx++) {
+                const sxi = Math.min(src.w - 1, Math.round(xx * sx));
+                const v = src.d[syi * src.w + sxi] ?? 128;
+                const p = (yy * w + xx) * 4;
+                d[p] = v; d[p + 1] = v; d[p + 2] = v; d[p + 3] = 255;
+              }
             }
           } else {
             d.fill(128);
@@ -92,11 +102,8 @@ function canvasStub(raws, width, height) {
   </script>`;
 }
 
-async function loadApp(raws, size = { width: 720, height: 1565 }) {
-  const page = buildPage().replace(
-    '<head>',
-    '<head>' + canvasStub(raws, size.width, size.height)
-  );
+async function loadApp(raws) {
+  const page = buildPage().replace('<head>', '<head>' + canvasStub(raws));
   const dom = new JSDOM(page, {
     runScripts: 'dangerously',
     pretendToBeVisual: true,

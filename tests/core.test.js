@@ -28,6 +28,16 @@ function makePair(W, H, d, rowPattern, chrome) {
   return { a, b };
 }
 
+/** 非周期性纹理：每 6×6 像素一个伪随机灰度块（模拟文字/图片的局部纹理） */
+function hash2(a, b) {
+  let h = (a * 374761393 + b * 668265263) | 0;
+  h = (h ^ (h >> 13)) * 1274126177 | 0;
+  return ((h ^ (h >> 16)) >>> 0) % 256;
+}
+function texture(x, y) {
+  return hash2(Math.floor(x / 6), Math.floor(y / 6));
+}
+
 function pattern(x, y) {
   // 有结构的确定性图案（模拟真实截图：色带 + 文字块 + 低频渐变），
   // 逐像素伪随机图案不符合真实截图特征，会让基于块的匹配失效。
@@ -97,13 +107,23 @@ test('layout 上盖下：A 底栏被裁，最后一张保留自身底栏', () =>
   assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 90], [30, 70]]);
 });
 
-test('layout 下盖上：A 被 B 覆盖，最后一张保留自身底栏', () => {
+test('layout 下盖上：A 底栏被裁掉，B 的起点随之左移，接缝不重复不丢行', () => {
   const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'over' }];
   const L = C.layout(dims, offs, 0);
   assert.equal(L.height, 160); // 200 - 40 + 0：B 保留自身底栏
-  // d=60, Btop=15 → A 到 75，B 从 15 画到 100
-  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 75], [15, 85]]);
+  // d=60, Btop=15, A 底栏 10 → A 到 65，B 从 65-60=5 画到 100。
+  // 恒等式 start[j] === end[j-1] - d 必须成立，否则接缝处会重复或断裂。
+  assert.deepEqual(L.rows.map(r => [r.srcY, r.drawH]), [[0, 65], [5, 95]]);
+});
+
+test('layout 下盖上：cutBottom 真的生效（早先只在 under 分支起作用）', () => {
+  const dims = [{ h: 100, th: 100, w: 50 }, { h: 100, th: 100, w: 50 }];
+  const mk = cut => C.layout(dims, [{ cutBottom: cut }, { overlap: 40, cutBottom: 10, dir: 'over' }], 0);
+  const a = mk(0), b = mk(20);
+  assert.notDeepEqual(a.rows, b.rows, 'cutBottom 变化必须改变下盖上的排布');
+  assert.equal(b.rows[0].drawH, 55); // 60 + 15 - 20
+  assert.equal(b.rows[1].srcY, -5 < 0 ? 0 : -5); // 被 clamp 到 0
 });
 
 test('layout 单张图不裁底栏（没有拼接时裁了会丢内容）', () => {
@@ -119,4 +139,56 @@ test('layout 间隙 gap 被计入总高度', () => {
   const offs = [{ cutBottom: 10 }, { overlap: 40, cutBottom: 10, dir: 'under' }];
   const L = C.layout(dims, offs, 12);
   assert.equal(L.height, 172);
+});
+
+/* ---------- 三级级联 / ZNCC / 亮度漂移 ---------- */
+
+test('znccRegion：完全相同区域 cost≈0，完全不同区域 cost 高', () => {
+  const W = 210, H = 270;
+  const a = makeFrame(W, H, pattern);
+  const same = C.znccRegion(a.data, a.data, W, 0, 0, H, C.DEFAULTS);
+  assert.ok(same.cost < 5, `cost=${same.cost}`);
+  const other = makeFrame(W, H, (x, y) => pattern(y, x));
+  const diff = C.znccRegion(a.data, other.data, W, 0, 0, H, C.DEFAULTS);
+  assert.ok(diff.cost > same.cost, `不同区域 cost=${diff.cost} 应大于相同区域`);
+});
+
+test('znccRegion：整体亮度缩放不影响 cost（L1 会崩，ZNCC 不会）', () => {
+  const W = 210, H = 270;
+  const a = makeFrame(W, H, pattern);
+  // 线性亮度变换：v -> 0.7*v + 30，均值/方差都变，形状不变
+  const b = makeFrame(W, H, (x, y) => Math.round(0.7 * pattern(x, y) + 30));
+  const r = C.znccRegion(a.data, b.data, W, 0, 0, H, C.DEFAULTS);
+  assert.ok(r.cost < 5, `线性亮度变换后 cost=${r.cost}，应仍接近 0`);
+});
+
+test('亮度漂移下仍能检出正确重叠（走 ZNCC 级）', () => {
+  const W = 180, H = 300, d = 60;
+  const { a, b } = makePair(W, H, d, pattern);
+  // 让 B 整体变亮：L1 度量会失效
+  const bb = { width: W, height: H, data: b.data.map(v => Math.min(255, Math.round(v * 1.25 + 20))) };
+  const r = C.detectOverlap(a, bb);
+  assert.equal(r.ok, true, `应命中，实际 ${r.reason}`);
+  assert.ok(Math.abs(r.overlap - (H - d)) <= 8, `o=${r.overlap}, 期望≈${H - d}`);
+});
+
+test('小重叠（<35% 图高）：靠宽窗口 + ZNCC 复核仍能检出', () => {
+  const W = 180, H = 300, d = 230; // 重叠仅 70 行 ≈ 23%
+  // 用非周期性纹理：pattern() 的色带周期是 120 行，d=230 时真假峰会混淆，
+  // 那是测试素材本身的缺陷，不是算法问题。
+  const { a, b } = makePair(W, H, d, texture);
+  const r = C.detectOverlap(a, b);
+  assert.equal(r.ok, true, `应命中，实际 ${r.reason}`);
+  assert.ok(Math.abs(r.overlap - (H - d)) <= 8, `o=${r.overlap}, 期望≈${H - d}`);
+  assert.equal(r.lowConfidence, false, '宽窗口 + ZNCC 复核通过后应视为可信');
+});
+
+test('三级都失败时强制 lowConfidence，绝不静默给错坐标', () => {
+  const W = 180, H = 300;
+  // 两张毫无关系的图：任何重叠量都不该被当作可信
+  const a = makeFrame(W, H, (x, y) => (x * 7 + y * 13) % 256);
+  const b = makeFrame(W, H, (x, y) => (x * 31 + y * 17 + 90) % 256);
+  const r = C.detectOverlap(a, b);
+  if (r.ok) assert.equal(r.lowConfidence, true, '无关系图对必须标低置信');
+  else assert.equal(r.ok, false);
 });

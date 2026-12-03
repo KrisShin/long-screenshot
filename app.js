@@ -50,10 +50,13 @@ const els = {
   undo: $('undoBtn'), reset: $('resetBtn'),
 };
 
-const PREVIEW_W = 720;       // 检测用缩略图宽度
+const PREVIEW_W = 720;       // 预览/拼接用的缩略图宽度
+// 检测用缩略图宽度。检测的代价是 O(图高 × 重叠量)，跟宽度线性相关，
+// 而准确性几乎与宽度无关（360/480/540/720/900 实测都是 4/4）。
+// 480 比 720 快 2.4 倍，且灰度数据只占 (480/720)² = 44% 内存。
+const DETECT_W = 480;
 const MAX_UI_BAND = 0.30;    // 底栏最多占图高比例
 const CHROME_ROW_DIFF = 6;   // 零位移行差低于此值视为固定 chrome
-const UI_MIN_RATIO = 0.13;   // 底栏经验下限（iPhone 输入框常见高度）
 
 let items = [];
 let seq = 0;
@@ -147,15 +150,19 @@ els.file.onchange = async e => {
       const c = document.createElement('canvas');
       c.width = tw; c.height = th;
       c.getContext('2d', { alpha: false }).drawImage(bmp, 0, 0, tw, th);
-      const g = document.createElement('canvas');
-      g.width = PREVIEW_W; g.height = th;
-      const gctx = g.getContext('2d', { willReadFrequently: true });
-      gctx.drawImage(c, 0, 0, PREVIEW_W, th);
-      const gray = Core.toGray(gctx.getImageData(0, 0, PREVIEW_W, th).data, PREVIEW_W, th);
+      // 检测用灰度：直接缩到 DETECT_W（预览用的 PREVIEW_W 灰度不再需要，
+      // 检测已独立到 480 宽）。加载时算一次就存下来，后续重测/拖拽排序
+      // 都复用，不再反复 getImageData（旧实现每次重算）。
+      const dh = Math.max(1, Math.round(ih * DETECT_W / iw));
+      const dg = document.createElement('canvas');
+      dg.width = DETECT_W; dg.height = dh;
+      const dctx = dg.getContext('2d', { willReadFrequently: true });
+      dctx.drawImage(bmp, 0, 0, DETECT_W, dh);
+      const dgray = Core.toGray(dctx.getImageData(0, 0, DETECT_W, dh).data, DETECT_W, dh);
       bmp.close();
       items.push({
-        id: ++seq, file: f, url, w: iw, h: ih, thumb: c, grayCanvas: g,
-        gray: { width: PREVIEW_W, height: th, data: gray },
+        id: ++seq, file: f, url, w: iw, h: ih, thumb: c, grayCanvas: dg,
+        gray: { width: DETECT_W, height: dh, data: dgray },
         offs: { overlap: 0, cutBottom: 0, cutTop: null, dir: 'over', seamShift: 0 },
         algo: null, valid: true, score: null, lowConfidence: false, authored: false,
       });
@@ -363,14 +370,36 @@ function removeAt(i) {
 }
 
 /* ================= 检测 ================= */
-function grayData(g) {
-  return g.getContext('2d', { willReadFrequently: true })
-    .getImageData(0, 0, g.width, g.height).data;
+/**
+ * 检测一对图的重叠量，返回**预览缩略图行**（PREVIEW_W 宽度下的行）。
+ *
+ * 检测是在 DETECT_W(480) 宽的小图上做的，Core.detectOverlap 返回的重叠量
+ * 是那个坐标系下的行数；offsets 体系（thumb.height / cutBottom / layout）
+ * 全部以 PREVIEW_W 的行数为单位，所以必须换算回去，否则重叠量会小 1/3，
+ * 拼出来就是断的。
+ */
+function detectOverlap(a, b, recent) {
+  // 轨迹先验也在同一坐标系里，先换算到检测坐标系
+  const sc = a.gray.height / a.thumb.height;
+  const prior = (recent || []).map(v => v * sc);
+  const r = Core.detectOverlap(a.gray, b.gray, {}, { recent: prior });
+  const ov = r.ok ? Math.round(r.overlap / sc) : 0;
+  return { ov, bestDiff: r.ok ? r.score : (r.score || Infinity), detail: r };
 }
 
-function detectOverlap(a, b, recent) {
-  const r = Core.detectOverlap(a.gray, b.gray, {}, { recent: recent || [] });
-  return { ov: r.ok ? r.overlap : 0, bestDiff: r.ok ? r.score : (r.score || Infinity), detail: r };
+/**
+ * 这个重叠量在「下盖上」下会不会丢内容？
+ *
+ * over 分支里 B 固定从 Btop（默认 0.15 图高）开始画，A 只画到
+ * d + Btop = H - ov + Btop。若 ov < Btop，A 画不到 H 就停了，
+ * B 又从 Btop 开始，中间 [H-ov, Btop) 这一段**谁都没画**，直接丢内容。
+ * 早先这里是静默发生的：用户只看到「拼出来的图少了一截」。
+ * 现在由 detectAll 把它标成 lowConfidence，UI 会提示手动核对。
+ */
+function seamDropsRows(ov, thumbH) {
+  if (!ov || ov <= 0) return false;
+  const btop = Math.round(Core.DEFAULTS.contentTopRatio * thumbH);
+  return ov < btop;
 }
 
 /**
@@ -383,26 +412,36 @@ function detectOverlap(a, b, recent) {
  *  1) `by += 2` 从偶数起步，永远测不到奇数行 → 235 行真值只测出 203 行；
  *  2) 半透明毛玻璃让"最佳匹配"漂移，位移容差又宽，边界不稳。
  * 零位移判据没有这两个问题：真机 5 帧实测全部 235±1。
+ *
+ * 检测不到固定底栏时必须返回 0，不能退回一个凭空的「经验下限」：
+ * QQ 空间/微博这类信息流的底部是广告条 + 「说点什么吧」输入框，
+ * 两者都随内容滚动，从底部往上第一行就对不上。此时凭空裁掉 13%
+ * 是无依据的猜测 —— 早先靠 layout 的 over 分支恰好覆盖才没露馅，
+ * 但用户手动切到「上盖下」就会吃掉一截内容。
  */
 function detectOcclusion(a, b) {
-  const rowLen = PREVIEW_W * 4;
-  const A = grayData(a.grayCanvas), B = grayData(b.grayCanvas);
-  const H = a.grayCanvas.height, BH = b.grayCanvas.height;
-  const maxBand = Math.min(Math.round(H * MAX_UI_BAND), H, BH);
+  // 直接吃加载时缓存的灰度（Uint8Array），不再每次 getImageData
+  const A = a.gray.data, B = b.gray.data;
+  const W = a.gray.width, BH = b.gray.height, H = a.gray.height;
+  if (W !== b.gray.width || H !== BH) return 0;
+  const maxBand = Math.round(H * MAX_UI_BAND);
   const STEP = 4;
   let top = H;
   for (let k = 0; k < maxBand; k++) {
     // 按图底对齐：A 的第 H-1-k 行对 B 的第 BH-1-k 行
     const ya = H - 1 - k, yb = BH - 1 - k;
     let d = 0, n = 0;
-    for (let p = 0; p < rowLen; p += 4 * STEP) {
-      d += Math.abs(A[ya * rowLen + p] - B[yb * rowLen + p]);
+    for (let x = 0; x < W; x += STEP) {
+      d += Math.abs(A[ya * W + x] - B[yb * W + x]);
       n++;
     }
     if (n && d / n < CHROME_ROW_DIFF) top = ya;
     else break;
   }
-  return Math.max(H - top, Math.round(H * UI_MIN_RATIO));
+  // cutBottom 的对外单位是「预览缩略图行」（PREVIEW_W 宽度下的行），
+  // 而这里的 H 是检测图（DETECT_W）的高度，必须换算回去。
+  const rows = Math.max(0, H - top);
+  return Math.max(0, Math.round(rows * a.thumb.height / H));
 }
 
 /**
@@ -426,7 +465,8 @@ async function detectAll(force) {
       cur.score = r.bestDiff;
       cur.valid = r.ov > 0;
       cur.detail = r.detail;
-      cur.lowConfidence = !!(r.detail && r.detail.lowConfidence);
+      cur.lowConfidence = !!(r.detail && r.detail.lowConfidence) ||
+        seamDropsRows(cur.offs.overlap, cur.thumb.height);
       cur.offs.dir = 'over';
     } else {
       cur.valid = cur.offs.overlap > 0;
@@ -685,13 +725,14 @@ function drawSeamPreview(canvas, a, b) {
   const ov = o.overlap;
   const th = a.thumb.height;
   const Btop = Math.round(Core.DEFAULTS.contentTopRatio * th);
-  const Bbot = Math.max(1, Math.round(a.offs.cutBottom || 0));
+  const Bbot = Math.max(0, Math.round(a.offs.cutBottom || 0));
   const d = th - ov;
   let aFrom, aTo, bFrom, bTo;
   if (o.dir === 'over') {
-    aTo = Math.min(th, d + Btop);
+    // 与 Core.layout 的 over 分支保持一致：上图底栏要从 A 的终点和 B 的起点同时扣掉
+    aTo = Math.min(th, d + Btop - Bbot);
     aFrom = Math.max(0, aTo - SEAM_PREVIEW_H);
-    bFrom = Math.max(0, Btop);
+    bFrom = Math.max(0, Btop - Bbot);
     bTo = Math.min(b.thumb.height, bFrom + SEAM_PREVIEW_H);
   } else {
     aTo = Math.min(th, th - Bbot);
