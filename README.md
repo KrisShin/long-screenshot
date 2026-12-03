@@ -170,7 +170,7 @@ sw.js                 Service Worker（离线缓存）
 manifest.json         PWA 配置（en/manifest.json 为英文版）
 _headers              Cloudflare Pages 响应头与缓存策略
 _redirects            旧路径 301 到独立介绍站
-.assetsignore         部署排除清单（设计源文件、测试与文档不进 CDN）
+functions/_middleware.js  拦截不该公开的仓库文件（测试、脚本、设计源文件）
 llms.txt              站点说明（供大模型 / 生成式搜索读取的结构化摘要）
 robots.txt            爬虫规则，指向 sitemap
 sitemap.xml           站点地图
@@ -186,6 +186,12 @@ brand/                各产品线 Logo（页面实际引用的压缩版）
 **为什么脚本用绝对路径**：`en/index.html` 里曾写成 `src="app.js"`，在 `/en/` 下会
 解析成 `/en/app.js`，而仓库里只有根目录的 `app.js`——线上英文站三个脚本全 404、
 页面完全不可用，本地打开根页面却一切正常。`scripts/check-refs.js` 现在会拦住这类问题。
+
+**为什么用 Functions 中间件而不是 `.assetsignore`**：Pages 项目默认把整个仓库当静态
+目录发布，`package.json`、`README.md`、`tests/`、设计源文件都会被公开访问。
+`.assetsignore` 只有 `wrangler pages deploy` 和 Workers 静态资源模式认，**Git 集成
+构建完全不读它**——v0.2.1 上线后实测这些文件仍全部返回 200。所以改由
+`functions/_middleware.js` 做精确路径拦截，这是 Git 集成部署下唯一能干预请求的入口。
 
 ## 版本号
 

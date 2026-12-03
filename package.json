@@ -1,6 +1,6 @@
 {
   "name": "long-screenshot",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "接图 · iPhone 截图拼接工具 —— 纯静态、零上传的长截图拼接 PWA",
   "homepage": "https://jietu.toputils.top",
