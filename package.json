@@ -1,0 +1,25 @@
+{
+  "name": "long-screenshot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "接图 · iPhone 截图拼接工具 —— 纯静态、零上传的长截图拼接 PWA",
+  "homepage": "https://jietu.toputils.top",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KrisShin/long-screenshot.git"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:core": "node --test tests/core.test.js",
+    "test:dom": "node --test tests/dom.test.js",
+    "serve": "python3 -m http.server 8080"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

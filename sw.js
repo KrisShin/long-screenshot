@@ -1,8 +1,10 @@
 /* Service Worker：缓存应用壳，离线可用；核心脚本 network-first 保证更新及时生效 */
-const CACHE = 'longshot-v30';
+const CACHE = 'longshot-v31';
 const ASSETS = [
   './',
   './index.html',
+  './assets/app.css',
+  './assets/debug.css',
   './app.js',
   './core.js',
   './i18n.js',

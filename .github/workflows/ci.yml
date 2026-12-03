@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, release]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装测试依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 算法回归测试
+        run: node --test tests/core.test.js
+
+      - name: DOM 回归测试
+        run: node --test tests/dom.test.js
+
+      - name: 静态检查（引用完整性）
+        run: node scripts/check-refs.js

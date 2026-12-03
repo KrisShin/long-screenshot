@@ -28,7 +28,7 @@ iPhone 截长内容时需要连续截多张图，每张之间有重叠，底部�
 
 ## 实现方式
 
-- 纯静态前端：`index.html` + `app.js` + `core.js`，无后端、无依赖、无构建步骤，部署在 Cloudflare Pages
+- 纯静态前端：`index.html` + `assets/app.css` + `app.js` + `core.js`，无后端、无运行时依赖、无构建步骤，部署在 Cloudflare Pages
 - 检测在 720px 宽的灰度缩略图上进行，最终渲染时才按原图解码，逐张绘制后释放，控制内存
 - 画布尺寸上限在运行时探测（试画 + 读回像素），超出按比例缩小并如实提示实际输出宽度
 - 算法核心 `core.js` 不依赖 DOM，有 Node 回归测试（`node --test tests/core.test.js`）

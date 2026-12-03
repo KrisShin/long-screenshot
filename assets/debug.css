@@ -1,0 +1,6 @@
+  html.debug body{outline:2px dashed #ff3b30!important;outline-offset:-2px!important}
+  html.debug .appbar{outline:2px dashed #ffcc00!important;outline-offset:-2px!important}
+  html.debug .actionbar{outline:2px dashed #00ff00!important;outline-offset:-2px!important}
+  html.debug header[class*=appbar] + *{outline:2px solid #0a84ff!important;outline-offset:-2px!important}
+  #__diag{display:none}
+  html.debug #__diag{display:block}

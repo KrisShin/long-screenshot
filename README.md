@@ -35,7 +35,7 @@
 
 ## 实现方案
 
-整个应用是**纯静态页面**：`index.html` + `app.js` + `core.js`，没有后端、没有依赖、没有构建步骤，托管在 Cloudflare Pages 上。算法核心 `core.js` 不依赖 DOM，可以直接用 Node 跑回归测试。
+整个应用是**纯静态页面**：`index.html` + `assets/app.css` + `app.js` + `core.js`，没有后端、没有运行时依赖、没有构建步骤，托管在 Cloudflare Pages 上。算法核心 `core.js` 不依赖 DOM，可以直接用 Node 跑回归测试；`jsdom` 只是测试期依赖，不参与部署。
 
 ### 处理流水线
 
@@ -131,28 +131,61 @@ python -m http.server 8080      # 或任意静态服务器
 # 打开 http://localhost:8080
 ```
 
-运行算法回归测试（Node 18+）：
+运行回归测试（Node 20+）：
 
 ```bash
-node --test tests/core.test.js  # 10 项
+npm install          # 只装测试用的 jsdom，页面本身零依赖
+npm test             # 算法 10 项 + DOM 4 项
+node --test tests/core.test.js   # 只跑算法
+node --test tests/dom.test.js    # 只跑 DOM（未装 jsdom 时自动跳过）
+```
+
+`tests/dom.test.js` 用 jsdom 加载真实的 `index.html`，走一遍「选图 → 列表渲染 →
+接缝渲染」的完整链路。加这一层是因为 `app.js` 是纯 DOM 脚本，算法测试完全覆盖
+不到它——2026-12 就出过一次线上事故：`renderList` 里 `const t` 遮蔽了 i18n 的全局
+`window.t`，抛 TDZ 错误导致列表整个不渲染，而当时 10 项算法测试全绿。
+
+提交前建议再跑一次引用完整性检查，它会抓出「本地引用了不存在的文件」这类
+只有部署到 Cloudflare Pages 才暴露的 404：
+
+```bash
+node scripts/check-refs.js
 ```
 
 ## 文件结构
 
 ```
-index.html      页面结构、样式与运行时适配（safe-area / 底栏尺寸 / 调试开关）
-app.js          应用逻辑：排序、检测编排、接缝编辑、布局、渲染、保存
-core.js         纯算法：全区间扫描、分块评分、候选决策、布局坐标（无 DOM 依赖）
-ALGORITHM.md    算法规格、参数与真机实测记录
-tests/          核心算法 Node 回归测试
-sw.js           Service Worker（离线缓存）
-manifest.json   PWA 配置
-llms.txt        站点说明（供大模型 / 生成式搜索读取的结构化摘要）
-robots.txt      爬虫规则，指向 sitemap
-sitemap.xml     站点地图
-icon.svg        图标源文件
+index.html            中文页面结构与运行时适配（safe-area / 底栏尺寸 / 调试开关）
+en/index.html         英文页面，结构与中文页一致，只有文案与 canonical 不同
+assets/app.css        两页共用的全部样式（外置，避免中英双页各存一份）
+assets/debug.css      调试参考线，受 ?debug=1 或连点标题控制
+app.js                应用逻辑：排序、检测编排、接缝编辑、布局、渲染、保存
+core.js               纯算法：全区间扫描、分块评分、候选决策、布局坐标（无 DOM 依赖）
+i18n.js               中英文案表与 t() 实现（挂在 window.t 上）
+ALGORITHM.md          算法规格、参数与真机实测记录
+tests/core.test.js    核心算法 Node 回归测试（10 项）
+tests/dom.test.js     DOM 层回归测试（jsdom，4 项）
+scripts/check-refs.js 引用完整性检查，抓部署后才暴露的 404
+sw.js                 Service Worker（离线缓存）
+manifest.json         PWA 配置（en/manifest.json 为英文版）
+_headers              Cloudflare Pages 响应头与缓存策略
+_redirects            旧路径 301 到独立介绍站
+.assetsignore         部署排除清单（设计源文件、测试与文档不进 CDN）
+llms.txt              站点说明（供大模型 / 生成式搜索读取的结构化摘要）
+robots.txt            爬虫规则，指向 sitemap
+sitemap.xml           站点地图
+icon.svg              图标源文件
 icon-180/192/512.png  PWA / 主屏图标（由 icon.svg 栅格化而来）
+brand/                各产品线 Logo（页面实际引用的压缩版）
 ```
+
+**样式为什么要外置**：`index.html` 和 `en/index.html` 曾经各内嵌一份完全相同的
+313 行 `<style>`，改一处样式要同步改两个文件，漏改就会出现中英页面长得不一样。
+现在统一走 `assets/app.css`，两页只保留 `<link>`。
+
+**为什么脚本用绝对路径**：`en/index.html` 里曾写成 `src="app.js"`，在 `/en/` 下会
+解析成 `/en/app.js`，而仓库里只有根目录的 `app.js`——线上英文站三个脚本全 404、
+页面完全不可用，本地打开根页面却一切正常。`scripts/check-refs.js` 现在会拦住这类问题。
 
 ## 版本号
 

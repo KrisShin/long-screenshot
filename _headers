@@ -12,3 +12,11 @@
 
 /*.png
   Cache-Control: public, max-age=31536000, immutable
+
+# 样式与脚本不做 immutable：它们会随版本更新，靠 sw.js 的 CACHE 版本号
+# 与 HTML 里的显式引用来保证拿到新版，这里只给短缓存避免用户长期用旧样式。
+/assets/*
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/*.css
+  Cache-Control: public, max-age=3600, must-revalidate

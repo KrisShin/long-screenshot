@@ -244,6 +244,9 @@ function removeAt(i) {
     els.resultCard.hidden = true;
     els.gen.disabled = els.save.disabled = true;
     els.seamEditor.hidden = true;
+    // 必须重渲染：items 已经空了，但列表 DOM 里还留着刚被删掉的那一项。
+    els.pairList.innerHTML = '';
+    renderList();
     return;
   }
   if (selectedSeam >= items.length) selectedSeam = Math.max(1, items.length - 1);
