@@ -1,5 +1,5 @@
 /* Service Worker：缓存应用壳，离线可用；核心脚本 network-first 保证更新及时生效 */
-const CACHE = 'longshot-v44';
+const CACHE = 'longshot-v45';
 const ASSETS = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const ASSETS = [
   './brand/bead.png',
   './brand/statviewer.png',
   './brand/pulse.png',
+  './brand/craftools.png',
 ];
 
 self.addEventListener('install', (e) => {
